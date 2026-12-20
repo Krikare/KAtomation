@@ -3,6 +3,14 @@ import {
   autofillWorkdayFields,
   autofillWorkdayFirstName,
 } from '../adapters/workdayAdapter';
+import {
+  getAutomationStatus,
+  pauseAutomation,
+  resumeAutomation,
+  startAutomation,
+  stopAutomation,
+  watchApplicationForm,
+} from '../automation/controller';
 import type {
   ExtensionMessage,
   ExtensionMessageResponse,
@@ -111,8 +119,36 @@ chrome.runtime.onMessage.addListener(
       return false;
     }
 
+    if (message.type === 'GET_AUTOMATION_STATUS') {
+      sendResponse({ ok: true, automation: getAutomationStatus() });
+      return false;
+    }
+
+    if (message.type === 'PAUSE_AUTOMATION') {
+      pauseAutomation();
+      sendResponse({ ok: true, automation: getAutomationStatus() });
+      return false;
+    }
+
+    if (message.type === 'STOP_AUTOMATION') {
+      stopAutomation();
+      sendResponse({ ok: true, automation: getAutomationStatus() });
+      return false;
+    }
+
+    if (message.type === 'START_AUTOMATION' || message.type === 'RESUME_AUTOMATION') {
+      if (message.type === 'RESUME_AUTOMATION') {
+        resumeAutomation();
+      } else {
+        void startAutomation({ manual: true });
+      }
+      sendResponse({ ok: true, automation: getAutomationStatus() });
+      return false;
+    }
+
     return false;
   },
 );
 
 initContentDetection();
+watchApplicationForm();

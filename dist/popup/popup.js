@@ -1,225 +1,222 @@
 "use strict";
 (() => {
-  // src/shared/constants.ts
-  var DEFAULT_PERSONAL_INFO = {
-    firstName: "",
-    middleName: "",
-    lastName: "",
-    email: "",
-    phone: "",
-    address: "",
-    city: "",
-    state: "",
-    country: "",
-    postalCode: ""
-  };
-  var DEFAULT_PROFESSIONAL_LINKS = {
-    linkedinUrl: "",
-    githubUrl: "",
-    portfolioUrl: ""
-  };
-  var DEFAULT_USER_PROFILE = {
-    personal: { ...DEFAULT_PERSONAL_INFO },
-    education: [],
-    employment: [],
-    links: { ...DEFAULT_PROFESSIONAL_LINKS },
-    workAuthorized: "",
-    sponsorshipRequired: ""
-  };
-  var INITIAL_DETECTION_STATE = {
-    platformId: "unknown",
-    platformName: "Unknown",
-    isSupported: false,
-    isApplicationPage: false,
-    pageType: "unsupported",
-    reason: "Unsupported website or no active recruitment page detected.",
-    url: ""
+  // src/shared/automationTypes.ts
+  var DEFAULT_AUTOMATION_STATUS = {
+    state: "IDLE",
+    backendConnected: false,
+    modelAvailable: false,
+    company: "",
+    jobTitle: "",
+    detectedFields: 0,
+    completedFields: 0,
+    currentAction: "Idle",
+    progress: 0,
+    paused: false,
+    lastError: ""
   };
 
-  // src/popup/popup.ts
-  var latestDetection = INITIAL_DETECTION_STATE;
-  var FIELD_LABELS = {
-    firstName: "First Name",
-    lastName: "Last Name",
-    email: "Email"
+  // src/shared/backend.ts
+  var BACKEND_BASE = "http://127.0.0.1:8765";
+  var TOKEN_STORAGE_KEY = "katomation_backend_token";
+  var AUTOMATION_PREFS_KEY = "katomation_automation_prefs";
+  var DEFAULT_AUTOMATION_PREFS = {
+    automaticApplication: true,
+    automaticSubmission: false
   };
-  function formatPageLabel(pageType, isApplicationPage) {
-    if (isApplicationPage || pageType === "application") {
-      return "Job Application";
-    }
-    if (pageType === "job_board") {
-      return "Job Board / Careers";
-    }
-    if (pageType === "portal") {
-      return "Platform Portal";
-    }
-    return "Not identified";
+  function isExtensionPage() {
+    return typeof location !== "undefined" && location.protocol === "chrome-extension:";
   }
-  function isWorkdayApplicationEligible(detection) {
-    return detection.platformId === "workday" && detection.isSupported && detection.isApplicationPage;
-  }
-  function updateAutofillButtonState(detection, isBusy = false) {
-    const autofillBtn = document.getElementById("autofill-btn");
-    const noteEl = document.getElementById("autofill-note");
-    if (!autofillBtn) {
-      return;
+  async function ensurePaired() {
+    const stored = await chrome.storage.local.get(TOKEN_STORAGE_KEY);
+    const existing = stored[TOKEN_STORAGE_KEY];
+    if (typeof existing === "string" && existing.trim()) {
+      return existing.trim();
     }
-    const eligible = isWorkdayApplicationEligible(detection);
-    autofillBtn.disabled = isBusy || !eligible;
-    autofillBtn.textContent = isBusy ? "Filling Fields..." : "Auto-fill";
-    if (noteEl) {
-      if (eligible) {
-        noteEl.textContent = "Ready to fill First Name, Last Name, and Email from your profile.";
-      } else if (detection.platformId === "workday" && detection.isSupported) {
-        noteEl.textContent = "Open a Workday application form to enable auto-fill.";
-      } else if (detection.platformId === "greenhouse" && detection.isSupported) {
-        noteEl.textContent = "Greenhouse auto-fill will be enabled in a future milestone.";
-      } else {
-        noteEl.textContent = "Auto-fill is enabled on Workday application pages (First Name, Last Name, Email).";
+    if (isExtensionPage()) {
+      return pairWithBackend();
+    }
+    const response = await chrome.runtime.sendMessage({ type: "ENSURE_PAIRED" });
+    if (response && "token" in response && response.ok && response.token) {
+      return response.token;
+    }
+    throw new Error(response && "error" in response ? response.error : "Unable to pair with the local KAtomation backend.");
+  }
+  async function getBackendToken() {
+    return ensurePaired();
+  }
+  async function pairWithBackend() {
+    const response = await fetch(`${BACKEND_BASE}/v1/pair`, {
+      method: "GET",
+      headers: { Accept: "application/json" }
+    });
+    if (!response.ok) {
+      throw new Error("Unable to pair with the local KAtomation backend.");
+    }
+    const payload = await response.json();
+    if (!payload.token) {
+      throw new Error("Backend pairing response did not include a token.");
+    }
+    await chrome.storage.local.set({ [TOKEN_STORAGE_KEY]: payload.token });
+    return payload.token;
+  }
+  async function backendFetch(path, init = {}) {
+    const token = await getBackendToken();
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    if (!headers.has("Accept")) {
+      headers.set("Accept", "application/json");
+    }
+    return fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+  }
+  async function backendJson(path, init = {}) {
+    const response = await backendFetch(path, init);
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error(`Backend ${path} failed: ${response.status} ${detail}`);
+    }
+    return await response.json();
+  }
+  async function getAutomationPrefs() {
+    const stored = await chrome.storage.local.get(AUTOMATION_PREFS_KEY);
+    const raw = stored[AUTOMATION_PREFS_KEY];
+    let backendApplication = DEFAULT_AUTOMATION_PREFS.automaticApplication;
+    let backendSubmission = DEFAULT_AUTOMATION_PREFS.automaticSubmission;
+    try {
+      const status = await backendJson("/v1/status");
+      if (typeof status.automatic_application === "boolean") {
+        backendApplication = status.automatic_application;
       }
+      if (typeof status.automatic_submission === "boolean") {
+        backendSubmission = status.automatic_submission;
+      }
+    } catch {
+    }
+    return {
+      automaticApplication: raw?.automaticApplication ?? backendApplication,
+      automaticSubmission: raw?.automaticSubmission ?? backendSubmission
+    };
+  }
+  async function saveAutomationPrefs(prefs) {
+    await chrome.storage.local.set({ [AUTOMATION_PREFS_KEY]: prefs });
+  }
+
+  // src/popup/popup.ts
+  function setText(id, value) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.textContent = value;
     }
   }
-  function formatResultStatusText(result) {
-    switch (result.status) {
-      case "filled":
-        return "Filled successfully.";
-      case "already_populated":
-        return "Already populated.";
-      case "missing_profile":
-      case "missing_first_name":
-      case "missing_value":
-        return "Missing from profile.";
-      case "field_not_found":
-        return "Field not found.";
-      case "field_ambiguous":
-        return "Field ambiguous.";
-      case "unsupported_page":
-        return "Unsupported page.";
-      case "storage_error":
-        return "Storage error.";
-      default:
-        return result.message || "Autofill failed.";
+  function renderAutomation(status) {
+    setText("employer", status.company || "\u2014");
+    setText("job-title", status.jobTitle || "\u2014");
+    setText("field-counts", `${status.completedFields} / ${status.detectedFields}`);
+    setText("current-action", status.currentAction || status.state);
+    setText("state-label", status.lastError || `State: ${status.state}`);
+    const bar = document.getElementById("progress-bar");
+    if (bar) {
+      bar.style.width = `${Math.max(0, Math.min(100, status.progress))}%`;
     }
   }
-  function getFeedbackToneClass(result) {
-    if (result.ok && result.status === "filled") {
-      return "autofill-feedback--success";
-    }
-    if (result.status === "already_populated" || result.status === "missing_profile" || result.status === "missing_first_name" || result.status === "missing_value" || result.status === "field_not_found" || result.status === "field_ambiguous") {
-      return "autofill-feedback--warning";
-    }
-    return "autofill-feedback--error";
-  }
-  function renderAutofillFeedbackList(results) {
-    const feedbackEl = document.getElementById("autofill-feedback");
-    if (!feedbackEl) {
-      return;
-    }
-    feedbackEl.replaceChildren();
-    if (!results || results.length === 0) {
-      feedbackEl.hidden = true;
-      return;
-    }
-    feedbackEl.hidden = false;
-    for (const result of results) {
-      const row = document.createElement("div");
-      row.className = `autofill-feedback ${getFeedbackToneClass(result)}`;
-      const labelEl = document.createElement("span");
-      labelEl.className = "autofill-feedback-label";
-      labelEl.textContent = `${result.label ?? FIELD_LABELS[result.field]}:`;
-      const statusEl = document.createElement("span");
-      statusEl.className = "autofill-feedback-status";
-      statusEl.textContent = formatResultStatusText(result);
-      row.append(labelEl, statusEl);
-      feedbackEl.appendChild(row);
-    }
-  }
-  function renderDetectionState(detection) {
-    latestDetection = detection;
-    const nameEl = document.getElementById("platform-name");
-    const pageEl = document.getElementById("page-type");
-    const supportEl = document.getElementById("support-status");
-    const dotEl = document.getElementById("platform-dot");
-    const badgeEl = document.getElementById("status-badge");
-    const reasonEl = document.getElementById("detection-reason");
-    if (!nameEl || !pageEl || !supportEl || !dotEl || !badgeEl || !reasonEl) {
-      return;
-    }
-    const pageLabel = formatPageLabel(detection.pageType, detection.isApplicationPage);
-    const supportLabel = detection.isSupported ? "Supported" : "Unsupported website";
-    nameEl.textContent = detection.platformName;
-    pageEl.textContent = pageLabel;
-    supportEl.textContent = supportLabel;
-    reasonEl.textContent = detection.reason;
-    if (detection.isSupported && detection.isApplicationPage) {
-      dotEl.className = "status-dot status-dot--application";
-      badgeEl.textContent = "Job Application";
-      badgeEl.className = "status-badge status-badge--application";
-    } else if (detection.isSupported) {
-      dotEl.className = "status-dot status-dot--supported";
-      badgeEl.textContent = "Supported";
-      badgeEl.className = "status-badge status-badge--supported";
-    } else {
-      dotEl.className = "status-dot status-dot--unsupported";
-      badgeEl.textContent = "Unsupported";
-      badgeEl.className = "status-badge status-badge--unsupported";
-    }
-    updateAutofillButtonState(detection);
-  }
-  async function queryPlatformStatus() {
+  async function refreshBackend() {
     try {
       const response = await chrome.runtime.sendMessage({
-        type: "GET_PLATFORM_STATUS"
+        type: "GET_BACKEND_STATUS"
       });
-      if (response?.ok && "detection" in response) {
-        renderDetectionState(response.detection);
+      if (response.ok && "backend" in response) {
+        const backend = response.backend;
+        setText("backend-status", "Connected");
+        setText("model-status", backend.model_available ? "Available" : "Missing");
         return;
       }
     } catch {
     }
-    renderDetectionState(INITIAL_DETECTION_STATE);
+    setText("backend-status", "Disconnected");
+    setText("model-status", "Unavailable");
   }
-  async function handleAutofillClick() {
-    if (!isWorkdayApplicationEligible(latestDetection)) {
-      return;
-    }
-    renderAutofillFeedbackList(null);
-    updateAutofillButtonState(latestDetection, true);
+  async function refreshAutomation() {
     try {
       const response = await chrome.runtime.sendMessage({
-        type: "AUTOFILL_WORKDAY_FIELDS"
+        type: "GET_AUTOMATION_STATUS"
       });
-      if (response?.ok && "batch" in response) {
-        renderAutofillFeedbackList(response.batch.results);
-      } else {
-        renderAutofillFeedbackList([
-          { ok: false, status: "failed", field: "firstName", label: "First Name", message: "Autofill failed." },
-          { ok: false, status: "failed", field: "lastName", label: "Last Name", message: "Autofill failed." },
-          { ok: false, status: "failed", field: "email", label: "Email", message: "Autofill failed." }
-        ]);
+      if (response.ok && "automation" in response) {
+        renderAutomation(response.automation);
+        return;
       }
     } catch {
-      renderAutofillFeedbackList([
-        { ok: false, status: "failed", field: "firstName", label: "First Name", message: "Autofill failed." },
-        { ok: false, status: "failed", field: "lastName", label: "Last Name", message: "Autofill failed." },
-        { ok: false, status: "failed", field: "email", label: "Email", message: "Autofill failed." }
-      ]);
-    } finally {
-      updateAutofillButtonState(latestDetection, false);
     }
+    renderAutomation(DEFAULT_AUTOMATION_STATUS);
   }
-  function initPopup() {
-    renderDetectionState(INITIAL_DETECTION_STATE);
-    renderAutofillFeedbackList(null);
-    const autofillButton = document.getElementById("autofill-btn");
-    autofillButton?.addEventListener("click", () => {
-      void handleAutofillClick();
+  async function refreshHistory() {
+    const list = document.getElementById("history-list");
+    if (!list) {
+      return;
+    }
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: "GET_HISTORY"
+      });
+      if (response.ok && "history" in response) {
+        const payload = response.history;
+        const apps = payload.applications ?? [];
+        if (apps.length === 0) {
+          list.textContent = "No applications recorded yet.";
+          return;
+        }
+        list.replaceChildren();
+        for (const app of apps.slice(0, 6)) {
+          const row = document.createElement("div");
+          row.className = "history-row";
+          row.textContent = `${app.company_name || "Unknown"} \u2014 ${app.job_title || "Role"} (${app.status})`;
+          list.appendChild(row);
+        }
+        return;
+      }
+    } catch {
+    }
+    list.textContent = "History unavailable until the backend is running.";
+  }
+  async function sendTabCommand(type) {
+    await chrome.runtime.sendMessage({ type });
+    await refreshAutomation();
+  }
+  async function initPopup() {
+    const prefs = await getAutomationPrefs();
+    const autoApp = document.getElementById("auto-app");
+    const autoSubmit = document.getElementById("auto-submit");
+    if (autoApp) {
+      autoApp.checked = prefs.automaticApplication;
+      autoApp.addEventListener("change", () => {
+        void saveAutomationPrefs({
+          automaticApplication: autoApp.checked,
+          automaticSubmission: autoSubmit?.checked ?? false
+        });
+      });
+    }
+    if (autoSubmit) {
+      autoSubmit.checked = prefs.automaticSubmission;
+      autoSubmit.addEventListener("change", () => {
+        void saveAutomationPrefs({
+          automaticApplication: autoApp?.checked ?? true,
+          automaticSubmission: autoSubmit.checked
+        });
+      });
+    }
+    document.getElementById("start-btn")?.addEventListener("click", () => {
+      void sendTabCommand("START_AUTOMATION");
     });
-    const settingsButton = document.getElementById("settings-btn");
-    settingsButton?.addEventListener("click", () => {
+    document.getElementById("pause-btn")?.addEventListener("click", () => {
+      void sendTabCommand("PAUSE_AUTOMATION");
+    });
+    document.getElementById("stop-btn")?.addEventListener("click", () => {
+      void sendTabCommand("STOP_AUTOMATION");
+    });
+    document.getElementById("settings-btn")?.addEventListener("click", () => {
       void chrome.runtime.openOptionsPage();
     });
-    void queryPlatformStatus();
+    await Promise.all([refreshBackend(), refreshAutomation(), refreshHistory()]);
   }
-  document.addEventListener("DOMContentLoaded", initPopup);
+  document.addEventListener("DOMContentLoaded", () => {
+    void initPopup();
+  });
 })();

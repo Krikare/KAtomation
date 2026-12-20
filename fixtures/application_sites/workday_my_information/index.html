@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Software Engineer</title>
+    <style>
+      body { font-family: sans-serif; max-width: 760px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input, select, textarea { width: 100%; padding: 8px; margin-top: 4px; }
+      .page { display: none; }
+      .page.active { display: block; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Northwind Labs</p>
+    <h1 data-job-title>Software Engineer</h1>
+    <article data-job-description>
+      Northwind Labs Workday application. Required skills: Python, SQL, FastAPI.
+      Job reference: WD-2201
+    </article>
+
+    <section class="page active" data-step="upload" data-automation-id="applyFlow">
+      <h2>Upload your resume</h2>
+      <p>The employer portal parses this file. KAtomation does not read or transfer it.</p>
+      <label for="resume">Upload resume</label>
+      <input id="resume" name="resume" type="file" accept=".pdf,.docx" />
+    </section>
+
+    <section class="page" data-step="info" data-automation-id="contactInformationPage">
+      <h2>My Information</h2>
+      <label for="first_name">First name *</label>
+      <input id="first_name" name="first_name" data-automation-id="legalNameSection_firstName" required />
+      <label for="last_name">Last name *</label>
+      <input id="last_name" name="last_name" data-automation-id="legalNameSection_lastName" required />
+      <label for="email">Email *</label>
+      <input id="email" name="email" type="email" data-automation-id="contactInformation_email" required />
+      <label for="phone">Phone number *</label>
+      <input id="phone" name="phone" type="tel" required />
+      <label for="city">City *</label>
+      <input id="city" name="city" required />
+      <button type="button" id="next-info">Next</button>
+    </section>
+
+    <section class="page" data-step="questions" data-automation-id="applicationQuestionsPage">
+      <h2>Application Questions</h2>
+      <label for="auth">Are you authorized to work in this country? *</label>
+      <select id="auth" name="auth" required>
+        <option value="">Select</option>
+        <option>Yes</option>
+        <option>No</option>
+      </select>
+      <label for="sponsor">Will you require visa sponsorship? *</label>
+      <select id="sponsor" name="sponsor" required>
+        <option value="">Select</option>
+        <option>Yes</option>
+        <option>No</option>
+      </select>
+      <button type="button" id="next-questions">Continue</button>
+    </section>
+
+    <section class="page" data-step="review">
+      <h2>Review</h2>
+      <label for="summary">Tell us about yourself</label>
+      <textarea id="summary" name="summary" rows="4"></textarea>
+      <button type="button" id="submit">Submit Application</button>
+    </section>
+
+    <section id="confirm" hidden>
+      <h2>Thank you for applying</h2>
+      <p>Your application has been submitted. Confirmation number WD-2201-OK</p>
+    </section>
+
+    <script>
+      const pages = [...document.querySelectorAll('.page')];
+      function show(step) {
+        pages.forEach((page) => page.classList.toggle('active', page.dataset.step === step));
+      }
+      function applyPortalParse() {
+        // Simulated Workday resume parse: the portal fills some My Information fields.
+        document.getElementById('first_name').value = 'Ada';
+        document.getElementById('last_name').value = 'Lovelace';
+        document.getElementById('email').value = 'ada.lovelace@example.com';
+        show('info');
+      }
+      document.getElementById('resume').addEventListener('change', () => {
+        if (document.getElementById('resume').files?.length) {
+          applyPortalParse();
+        }
+      });
+      document.getElementById('next-info').onclick = () => {
+        const required = ['first_name', 'last_name', 'email', 'phone', 'city'];
+        if (required.some((id) => !document.getElementById(id).value.trim())) return;
+        show('questions');
+      };
+      document.getElementById('next-questions').onclick = () => {
+        if (!document.getElementById('auth').value || !document.getElementById('sponsor').value) return;
+        show('review');
+      };
+      document.getElementById('submit').onclick = () => {
+        document.querySelectorAll('.page').forEach((page) => page.classList.remove('active'));
+        document.getElementById('confirm').hidden = false;
+      };
+      if (new URLSearchParams(location.search).get('resume') === '1') {
+        applyPortalParse();
+      }
+    </script>
+  </body>
+</html>

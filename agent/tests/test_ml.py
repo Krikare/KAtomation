@@ -1,0 +1,60 @@
+"""ML dataset, training artifact, inference, and abstention tests."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from app.ml.categories import CATEGORIES, UNKNOWN_LABEL
+from app.ml.dataset import detect_duplicates, load_jsonl, validate_rows
+from app.ml.inference import QuestionClassifier
+from app.ml.loader import model_available
+from app.ml.normalize import normalize_text
+from app.config import REPO_ROOT
+
+
+def test_normalize_text_strips_required_markers() -> None:
+    assert normalize_text("First Name *") == "first name"
+    assert "required" not in normalize_text("Email (required)")
+
+
+def test_dataset_integrity() -> None:
+    train = load_jsonl(REPO_ROOT / "datasets" / "training" / "questions.jsonl")
+    validate_rows(train)
+    assert len(train) >= 2000
+    labels = {row["label"] for row in train}
+    assert len(labels) >= 100
+    assert UNKNOWN_LABEL in labels
+    assert not detect_duplicates(train)
+    for category in ("first_name", "visa_sponsorship", "work_authorization", "unknown"):
+        assert category in CATEGORIES
+
+
+def test_model_artifact_exists_and_loads() -> None:
+    assert model_available()
+    clf = QuestionClassifier.load()
+    result = clf.predict_one("First name")
+    assert result.category == "first_name"
+    assert result.abstained is False
+
+
+def test_similar_question_disambiguation() -> None:
+    clf = QuestionClassifier.load()
+    auth = clf.predict_one("Are you authorized to work in this country?")
+    sponsor = clf.predict_one("Will you require visa sponsorship?")
+    assert auth.category in {"work_authorization", "legally_authorized_to_work"}
+    assert sponsor.category in {"visa_sponsorship", "require_sponsorship_now", "require_sponsorship_future"}
+    assert auth.category != sponsor.category
+
+
+def test_unknown_question_rejection() -> None:
+    clf = QuestionClassifier.load()
+    result = clf.predict_one("What is the airspeed velocity of an unladen swallow?")
+    assert result.abstained or result.category == UNKNOWN_LABEL
+
+
+def test_section_context_name_disambiguation() -> None:
+    clf = QuestionClassifier.load()
+    edu = clf.predict_one("Name", "Education")
+    emp = clf.predict_one("Name", "Employment")
+    assert edu.category in {"university", "college"}
+    assert emp.category in {"current_company", "previous_company"}

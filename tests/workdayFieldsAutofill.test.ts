@@ -4,6 +4,7 @@ import {
   autofillWorkdayEmail,
   autofillWorkdayFields,
   autofillWorkdayLastName,
+  detectWorkdayAccountEmailDisplay,
   findWorkdayEmailField,
   findWorkdayLastNameField,
 } from '../src/adapters/workdayAdapter';
@@ -408,4 +409,360 @@ test('Storage getWorkdayBasicProfileValues: reads First Name, Last Name, Email a
       (globalThis as Record<string, unknown>).chrome = originalChrome;
     }
   }
+});
+
+test('Workday Account Email: recognizes plain-text account email in Workday Email Address section without modifying it', () => {
+  const firstName = createMockInput({
+    id: 'legalName--firstName',
+    attrs: { 'data-automation-id': 'legalNameSection_firstName' },
+  });
+  const lastName = createMockInput({
+    id: 'legalName--lastName',
+    attrs: { 'data-automation-id': 'legalNameSection_lastName' },
+  });
+
+  const emailSection = {
+    tagName: 'DIV',
+    id: 'account-email-section',
+    textContent: 'Email Address candidate.account@workday-user.org',
+    getAttribute(attr: string) {
+      return attr === 'data-automation-id' ? 'formField-email' : null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+  } as unknown as Element;
+
+  const doc = {
+    querySelector(selector: string) {
+      if (selector === '[data-automation-id="workdayApplication"]') {
+        return { getAttribute: () => null } as unknown as Element;
+      }
+      if (selector === '[data-automation-id="formField-email"]') {
+        return emailSection;
+      }
+      return null;
+    },
+    querySelectorAll(selector: string) {
+      if (selector === '[data-automation-id="formField-email"]') {
+        return [emailSection];
+      }
+      if (selector === 'input') {
+        return [firstName.element, lastName.element];
+      }
+      if (selector === 'input[data-automation-id="legalNameSection_firstName"]') {
+        return [firstName.element];
+      }
+      if (selector === 'input[data-automation-id="legalNameSection_lastName"]') {
+        return [lastName.element];
+      }
+      return [];
+    },
+  } as unknown as Document;
+
+  const accountDetection = detectWorkdayAccountEmailDisplay(doc);
+  assert.equal(accountDetection.found, true);
+
+  const batch = autofillWorkdayFields(doc, WORKDAY_APPLY_URL, {
+    firstName: 'Ada',
+    lastName: 'Lovelace',
+    email: 'ada@analytical.org',
+  });
+
+  assert.equal(batch.ok, true);
+  assert.equal(batch.results[0]?.status, 'filled');
+  assert.equal(batch.results[1]?.status, 'filled');
+  assert.equal(batch.results[2]?.ok, true);
+  assert.equal(batch.results[2]?.status, 'account_email_present');
+  assert.equal(batch.results[2]?.message, 'Already provided by Workday.');
+  assert.equal(firstName.element.value, 'Ada');
+  assert.equal(lastName.element.value, 'Lovelace');
+  assert.equal(emailSection.textContent, 'Email Address candidate.account@workday-user.org');
+});
+
+test('Workday Account Email: recognizes label + sibling plain-text Email Address without data-automation-id', () => {
+  const emailValueNode = {
+    tagName: 'DIV',
+    textContent: 'signed.in.user@example.org',
+    getAttribute: () => null,
+    querySelectorAll: () => [],
+  } as unknown as Element;
+
+  const emailLabelNode = {
+    tagName: 'LABEL',
+    textContent: 'Email Address',
+    nextElementSibling: emailValueNode,
+    parentElement: null,
+    getAttribute: () => null,
+  } as unknown as Element;
+
+  const doc = {
+    querySelector(selector: string) {
+      if (selector === '[data-automation-id="workdayApplication"]') {
+        return { getAttribute: () => null } as unknown as Element;
+      }
+      return null;
+    },
+    querySelectorAll(selector: string) {
+      if (selector === 'label') {
+        return [emailLabelNode];
+      }
+      return [];
+    },
+  } as unknown as Document;
+
+  const emailResult = autofillWorkdayEmail(doc, WORKDAY_APPLY_URL, '');
+  assert.equal(emailResult.ok, true);
+  assert.equal(emailResult.status, 'account_email_present');
+  assert.equal(emailResult.message, 'Already provided by Workday.');
+});
+
+test('Workday Account Email: rejects unrelated emails on the page and returns field_not_found when no email section exists', () => {
+  const recruiterEmailBlock = {
+    tagName: 'DIV',
+    textContent: 'Recruiter Email jane.recruiter@acme.com',
+    getAttribute(attr: string) {
+      return attr === 'data-automation-id' ? 'recruiterEmail' : null;
+    },
+    querySelectorAll: () => [],
+  } as unknown as Element;
+
+  const emergencyLabel = {
+    tagName: 'LABEL',
+    textContent: 'Emergency Contact Email',
+    nextElementSibling: {
+      tagName: 'DIV',
+      textContent: 'parent@example.com',
+      getAttribute: () => null,
+      querySelectorAll: () => [],
+    },
+    getAttribute: () => null,
+  } as unknown as Element;
+
+  const footerParagraph = {
+    tagName: 'P',
+    textContent: 'Need help? Contact support@acme.com for accommodations.',
+    getAttribute: () => null,
+  } as unknown as Element;
+
+  const doc = {
+    querySelector(selector: string) {
+      if (selector === '[data-automation-id="workdayApplication"]') {
+        return { getAttribute: () => null } as unknown as Element;
+      }
+      return null;
+    },
+    querySelectorAll(selector: string) {
+      if (selector === 'label') return [emergencyLabel];
+      if (selector === 'p') return [footerParagraph];
+      if (selector === '[data-automation-id="email"]') return [recruiterEmailBlock];
+      return [];
+    },
+  } as unknown as Document;
+
+  const detection = detectWorkdayAccountEmailDisplay(doc);
+  assert.equal(detection.found, false);
+
+  const emailResult = autofillWorkdayEmail(doc, WORKDAY_APPLY_URL, 'ada@analytical.org');
+  assert.equal(emailResult.ok, false);
+  assert.equal(emailResult.status, 'field_not_found');
+});
+
+test('Workday Account Email: preserves editable email autofill even when account email text also appears', () => {
+  const editableEmail = createMockInput({
+    id: 'email',
+    name: 'email',
+    type: 'email',
+    attrs: { 'data-automation-id': 'email', autocomplete: 'email' },
+    labelText: 'Email Address',
+  });
+
+  const accountBannerLabel = {
+    tagName: 'LABEL',
+    textContent: 'Account Email',
+    nextElementSibling: {
+      tagName: 'DIV',
+      textContent: 'account@example.org',
+      getAttribute: () => null,
+      querySelectorAll: () => [],
+    },
+    getAttribute: () => null,
+  } as unknown as Element;
+
+  const doc = {
+    querySelector(selector: string) {
+      if (selector === '[data-automation-id="workdayApplication"]') {
+        return { getAttribute: () => null } as unknown as Element;
+      }
+      return null;
+    },
+    querySelectorAll(selector: string) {
+      if (selector === 'input[data-automation-id="email"]' || selector === 'input') {
+        return [editableEmail.element];
+      }
+      if (selector === 'label') {
+        return [accountBannerLabel];
+      }
+      return [];
+    },
+  } as unknown as Document;
+
+  const res = autofillWorkdayEmail(doc, WORKDAY_APPLY_URL, 'ada@analytical.org');
+  assert.equal(res.ok, true);
+  assert.equal(res.status, 'filled');
+  assert.equal(editableEmail.element.value, 'ada@analytical.org');
+});
+
+test('Workday Account Email: recognizes minified React DOM (no space in concatenated textContent) and nested div/h3/span wrappers', () => {
+  // Case 1: [data-automation-id="formField-email"] with minified React child elements (no whitespace in parent textContent)
+  const labelLeaf = {
+    tagName: 'LABEL',
+    textContent: 'Email Address',
+    children: [],
+    getAttribute: () => 'formLabel',
+  } as unknown as Element;
+  const emailLeaf = {
+    tagName: 'DIV',
+    textContent: 'karthik@example.com',
+    children: [],
+    getAttribute: () => 'promptOption',
+  } as unknown as Element;
+  const minifiedSection = {
+    tagName: 'DIV',
+    textContent: 'Email Addresskarthik@example.com',
+    getAttribute: (attr: string) => (attr === 'data-automation-id' ? 'formField-email' : null),
+    querySelectorAll(sel: string) {
+      if (sel === '*') return [labelLeaf, emailLeaf];
+      return [];
+    },
+  } as unknown as Element;
+
+  const minifiedDoc = {
+    querySelector: (sel: string) =>
+      sel === '[data-automation-id="workdayApplication"]'
+        ? ({ getAttribute: () => null } as unknown as Element)
+        : null,
+    querySelectorAll: (sel: string) =>
+      sel === '[data-automation-id="formField-email"]' ? [minifiedSection] : [],
+  } as unknown as Document;
+
+  const res1 = autofillWorkdayEmail(minifiedDoc, WORKDAY_APPLY_URL, 'karthik@example.com');
+  assert.equal(res1.ok, true);
+  assert.equal(res1.status, 'account_email_present');
+  assert.equal(res1.message, 'Already provided by Workday.');
+
+  // Case 2: Nested wrapper with <h3>Email Address</h3> in a label-wrap div and nested <p> in value-wrap div (no <label> or data-automation-id)
+  const nestedEmailText = {
+    tagName: 'P',
+    textContent: 'nested.user@example.org',
+    children: [],
+    getAttribute: () => null,
+  } as unknown as Element;
+  const valueWrapper = {
+    tagName: 'DIV',
+    textContent: 'nested.user@example.org',
+    children: [nestedEmailText],
+    getAttribute: () => null,
+    querySelectorAll: (sel: string) => (sel === '*' ? [nestedEmailText] : []),
+  } as unknown as Element;
+  const headingLabel = {
+    tagName: 'H3',
+    textContent: 'Email Address',
+    children: [],
+    nextElementSibling: null,
+    parentElement: null as unknown as Element | null,
+    getAttribute: () => null,
+  } as unknown as Element & { parentElement: Element | null };
+  const labelWrapper = {
+    tagName: 'DIV',
+    textContent: 'Email Address',
+    children: [headingLabel],
+    nextElementSibling: valueWrapper,
+    parentElement: null as unknown as Element | null,
+    getAttribute: () => null,
+    querySelectorAll: () => [],
+  } as unknown as Element & { parentElement: Element | null };
+  const fieldRow = {
+    tagName: 'DIV',
+    textContent: 'Email Addressnested.user@example.org',
+    children: [labelWrapper, valueWrapper],
+    getAttribute: () => null,
+    querySelectorAll: (sel: string) =>
+      sel === '*' ? [labelWrapper, headingLabel, valueWrapper, nestedEmailText] : [],
+  } as unknown as Element;
+  headingLabel.parentElement = labelWrapper;
+  labelWrapper.parentElement = fieldRow;
+
+  const nestedDoc = {
+    querySelector: (sel: string) =>
+      sel === '[data-automation-id="workdayApplication"]'
+        ? ({ getAttribute: () => null } as unknown as Element)
+        : null,
+    querySelectorAll: (sel: string) => (sel === 'h3' ? [headingLabel] : []),
+  } as unknown as Document;
+
+  const res2 = autofillWorkdayEmail(nestedDoc, WORKDAY_APPLY_URL, '');
+  assert.equal(res2.ok, true);
+  assert.equal(res2.status, 'account_email_present');
+  assert.equal(res2.message, 'Already provided by Workday.');
+});
+
+test('Workday Account Email: rejects hidden sections and email sections inside emergency/recruiter ancestors', () => {
+  const hiddenSection = {
+    tagName: 'DIV',
+    hidden: true,
+    textContent: 'Email Address hidden@example.com',
+    getAttribute: (attr: string) => (attr === 'data-automation-id' ? 'formField-email' : null),
+    querySelectorAll: () => [],
+  } as unknown as Element;
+
+  const ariaHiddenSection = {
+    tagName: 'DIV',
+    textContent: 'Email Address invisible@example.com',
+    style: { display: 'none' },
+    getAttribute: (attr: string) => {
+      if (attr === 'data-automation-id') return 'email';
+      if (attr === 'aria-hidden') return 'true';
+      return null;
+    },
+    querySelectorAll: () => [],
+  } as unknown as Element;
+
+  const emergencyAncestor = {
+    tagName: 'SECTION',
+    getAttribute: (attr: string) =>
+      attr === 'data-automation-id' ? 'emergencyContactSection' : null,
+    parentElement: null,
+  } as unknown as Element;
+
+  const emergencyLabel = {
+    tagName: 'LABEL',
+    textContent: 'Email Address',
+    parentElement: emergencyAncestor,
+    nextElementSibling: {
+      tagName: 'DIV',
+      textContent: 'contact@example.com',
+      getAttribute: () => null,
+      querySelectorAll: () => [],
+    },
+    getAttribute: () => null,
+  } as unknown as Element;
+
+  const doc = {
+    querySelector: (sel: string) =>
+      sel === '[data-automation-id="workdayApplication"]'
+        ? ({ getAttribute: () => null } as unknown as Element)
+        : null,
+    querySelectorAll(sel: string) {
+      if (sel === '[data-automation-id="formField-email"]') return [hiddenSection];
+      if (sel === '[data-automation-id="email"]') return [ariaHiddenSection];
+      if (sel === 'label') return [emergencyLabel];
+      return [];
+    },
+  } as unknown as Document;
+
+  assert.equal(detectWorkdayAccountEmailDisplay(doc).found, false);
+  const res = autofillWorkdayEmail(doc, WORKDAY_APPLY_URL, 'ada@analytical.org');
+  assert.equal(res.ok, false);
+  assert.equal(res.status, 'field_not_found');
 });

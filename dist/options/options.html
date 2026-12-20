@@ -21,9 +21,8 @@
 
       <main class="settings-card">
         <p class="intro-text">
-          Manage your universal job profile and reusable application answers locally in Chrome
-          (<code>chrome.storage.local</code>). Resume upload and final application submission
-          always remain manual.
+          Configure your verified profile once. KAtomation stores it locally and syncs it to the
+          loopback backend. Sensitive disclosures are never inferred.
         </p>
 
         <nav class="tabs-bar" role="tablist" aria-label="Profile and answer sections">
@@ -144,6 +143,53 @@
               <div class="field">
                 <label for="postalCode">Postal Code</label>
                 <input id="postalCode" name="postalCode" type="text" placeholder="94105" autocomplete="postal-code" />
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="workAuthorized">Work authorization</label>
+                <select id="workAuthorized">
+                  <option value="">Not set</option>
+                  <option value="yes">Authorized</option>
+                  <option value="no">Not authorized</option>
+                  <option value="prefer_not_to_say">Prefer not to say</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sponsorshipRequired">Visa sponsorship required</label>
+                <select id="sponsorshipRequired">
+                  <option value="">Not set</option>
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                  <option value="prefer_not_to_say">Prefer not to say</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="noticePeriod">Notice period</label>
+                <input id="noticePeriod" type="text" placeholder="30 days" />
+              </div>
+              <div class="field">
+                <label for="expectedSalary">Expected salary</label>
+                <input id="expectedSalary" type="text" placeholder="120000" />
+              </div>
+              <div class="field">
+                <label for="salaryCurrency">Salary currency</label>
+                <input id="salaryCurrency" type="text" placeholder="USD" />
+              </div>
+              <div class="field">
+                <label for="disclosurePreference">Demographic disclosure</label>
+                <select id="disclosurePreference">
+                  <option value="prefer_not_to_say">Prefer not to say</option>
+                  <option value="disclose">Use saved disclosure values</option>
+                </select>
+              </div>
+              <div class="field field--full">
+                <label for="careerGoals">Career goals</label>
+                <textarea id="careerGoals" rows="2" placeholder="Only used when a question asks for career goals."></textarea>
+              </div>
+              <div class="field field--full">
+                <label for="motivations">Configured motivations</label>
+                <textarea id="motivations" rows="2" placeholder="Used for why-this-company / why-this-role questions."></textarea>
               </div>
             </div>
           </section>

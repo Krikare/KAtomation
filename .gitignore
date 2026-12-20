@@ -1,0 +1,23 @@
+# Node / Extension test artifacts
+node_modules/
+.test-dist/
+dist/
+
+# Python Local Agent environment & caches
+agent/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+agent/build/
+agent/dist/
+
+# Local runtime data
+.katomation/
+*.db
+.DS_Store
+
+# Playwright
+test-results/
+playwright-report/

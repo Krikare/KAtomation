@@ -783,6 +783,256 @@
     }
     return populateMatchedField(doc, lastName, WORKDAY_LAST_NAME_CONFIG, "missing_value");
   }
+  var WORKDAY_ACCOUNT_EMAIL_SECTION_SELECTORS = [
+    '[data-automation-id="formField-email"]',
+    '[data-automation-id="formField-emailAddress"]',
+    '[data-automation-id="email"]',
+    '[data-automation-id="emailAddress"]',
+    '[data-automation-id="emailSection"]',
+    '[data-automation-id="emailAddressSection"]',
+    '[data-automation-id="contactInformation_email"]',
+    '[data-automation-id="contactInformation_emailAddress"]',
+    '[data-automation-id="accountEmail"]'
+  ];
+  var ACCOUNT_EMAIL_LABEL_SELECTORS = [
+    "label",
+    '[data-automation-id="formLabel"]',
+    "dt",
+    "h2",
+    "h3",
+    "h4",
+    "p",
+    "span",
+    "div"
+  ];
+  var ACCOUNT_EMAIL_LABEL_PATTERN = /^(?:(?:primary|account)\s+)?e-?mail(?:\s+address)?$/i;
+  var ACCOUNT_EMAIL_TEXT_PATTERN = /(?:^|[\s:(<])[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}(?:$|[\s:)>.,;])/i;
+  var ACCOUNT_EMAIL_NEGATIVE_PATTERN = /(?:emergency|reference|referral|recruiter|secondary|alternate|alternative|backup|guardian|spouse)|\b(?:other\s*email|confirm|verify|reenter|re-enter|retype|manager|supervisor|hiring\s*(?:manager|team)|support|help|footer|privacy|legal\s*(?:notice|disclaimer)|work\s*email|company\s*email|corporate\s*email|contact\s*us)\b|(?:confirm|support|work|company|corporate)email/i;
+  function isElementVisible(el) {
+    const htmlEl = el;
+    if (htmlEl.hidden === true || el.getAttribute?.("aria-hidden") === "true") {
+      return false;
+    }
+    const inlineStyle = htmlEl.style;
+    if (inlineStyle) {
+      if (inlineStyle.display === "none" || inlineStyle.visibility === "hidden") {
+        return false;
+      }
+    }
+    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function" && typeof Element !== "undefined" && el instanceof Element) {
+      const computed = window.getComputedStyle(el);
+      if (computed.display === "none" || computed.visibility === "hidden") {
+        return false;
+      }
+    }
+    return true;
+  }
+  function containerHasEditableEmailInput(doc, container) {
+    if (typeof container.tagName === "string" && container.tagName.toUpperCase() === "INPUT") {
+      return isEligibleInputCandidate(doc, container, WORKDAY_EMAIL_CONFIG);
+    }
+    if (typeof container.querySelectorAll === "function") {
+      const inputs = container.querySelectorAll("input");
+      for (const input of Array.from(inputs)) {
+        if (isEligibleInputCandidate(doc, input, WORKDAY_EMAIL_CONFIG)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  function getElementMetadata(el) {
+    return [
+      el.id ?? "",
+      el.getAttribute?.("data-automation-id") ?? "",
+      el.getAttribute?.("aria-label") ?? "",
+      el.className ?? ""
+    ].join(" ");
+  }
+  function hasNegativeAccountEmailContext(el, textContent) {
+    if (ACCOUNT_EMAIL_NEGATIVE_PATTERN.test(getElementMetadata(el))) {
+      return true;
+    }
+    if (ACCOUNT_EMAIL_NEGATIVE_PATTERN.test(textContent)) {
+      return true;
+    }
+    let ancestor = el.parentElement ?? null;
+    for (let depth = 0; depth < 4 && ancestor; depth++) {
+      if (ACCOUNT_EMAIL_NEGATIVE_PATTERN.test(getElementMetadata(ancestor))) {
+        return true;
+      }
+      ancestor = ancestor.parentElement ?? null;
+    }
+    return false;
+  }
+  function elementContainsPlainTextEmail(el) {
+    if (!isElementVisible(el)) {
+      return false;
+    }
+    const innerText = el.innerText;
+    if (typeof innerText === "string" && ACCOUNT_EMAIL_TEXT_PATTERN.test(innerText)) {
+      return true;
+    }
+    if (typeof el.querySelectorAll === "function") {
+      const descendants = el.querySelectorAll("*");
+      for (const desc of Array.from(descendants)) {
+        if (!isElementVisible(desc)) {
+          continue;
+        }
+        const childCount = desc.children?.length ?? 0;
+        if (childCount === 0) {
+          const leafText = (desc.textContent ?? "").trim();
+          if (leafText && ACCOUNT_EMAIL_TEXT_PATTERN.test(leafText)) {
+            return true;
+          }
+        }
+      }
+    }
+    const childNodes = el.childNodes;
+    if (childNodes && childNodes.length > 0) {
+      for (let i = 0; i < childNodes.length; i++) {
+        const node = childNodes[i];
+        if (node?.nodeType === 3 && node.nodeValue && ACCOUNT_EMAIL_TEXT_PATTERN.test(node.nodeValue)) {
+          return true;
+        }
+      }
+    }
+    const rawText = (el.textContent ?? "").trim();
+    return rawText.length > 0 && ACCOUNT_EMAIL_TEXT_PATTERN.test(rawText);
+  }
+  function isCandidateEmailLabelElement(labelEl) {
+    if (!isElementVisible(labelEl)) {
+      return false;
+    }
+    const rawText = (labelEl.textContent ?? "").trim();
+    if (!rawText || rawText.length > 60) {
+      return false;
+    }
+    const childElements = labelEl.children;
+    if (childElements && childElements.length > 2) {
+      return false;
+    }
+    const normalized = normalizeLabelText(rawText);
+    if (!normalized || !ACCOUNT_EMAIL_LABEL_PATTERN.test(normalized)) {
+      return false;
+    }
+    return !hasNegativeAccountEmailContext(labelEl, rawText);
+  }
+  function isCompactReadOnlyEmailContainer(doc, container) {
+    if (!isElementVisible(container) || containerHasEditableEmailInput(doc, container)) {
+      return false;
+    }
+    const text = (container.textContent ?? "").trim();
+    if (!text || text.length > 240) {
+      return false;
+    }
+    if (hasNegativeAccountEmailContext(container, text)) {
+      return false;
+    }
+    if (typeof container.querySelectorAll === "function") {
+      if (container.querySelectorAll("input").length > 0) {
+        return false;
+      }
+      const distinctLabels = container.querySelectorAll('label, [data-automation-id="formLabel"], dt');
+      if (distinctLabels.length > 1) {
+        return false;
+      }
+    }
+    return true;
+  }
+  function detectWorkdayAccountEmailDisplay(doc) {
+    for (const selector of WORKDAY_ACCOUNT_EMAIL_SECTION_SELECTORS) {
+      for (const section of queryElements(doc, selector)) {
+        if (!isElementVisible(section) || containerHasEditableEmailInput(doc, section)) {
+          continue;
+        }
+        const text = (section.textContent ?? "").trim();
+        if (!text || text.length > 240) {
+          continue;
+        }
+        if (hasNegativeAccountEmailContext(section, text)) {
+          continue;
+        }
+        if (elementContainsPlainTextEmail(section)) {
+          return { found: true, matchedBy: `account-email:${selector}` };
+        }
+      }
+    }
+    for (const selector of ACCOUNT_EMAIL_LABEL_SELECTORS) {
+      for (const labelEl of queryElements(doc, selector)) {
+        if (!isCandidateEmailLabelElement(labelEl)) {
+          continue;
+        }
+        const sibling = labelEl.nextElementSibling;
+        if (sibling && isElementVisible(sibling) && !containerHasEditableEmailInput(doc, sibling)) {
+          const siblingText = (sibling.textContent ?? "").trim();
+          if (siblingText.length > 0 && siblingText.length <= 200 && !hasNegativeAccountEmailContext(sibling, siblingText) && elementContainsPlainTextEmail(sibling)) {
+            return { found: true, matchedBy: `account-email:sibling:${selector}` };
+          }
+        }
+        const parent = labelEl.parentElement;
+        if (parent) {
+          if (isCompactReadOnlyEmailContainer(doc, parent) && elementContainsPlainTextEmail(parent)) {
+            return { found: true, matchedBy: `account-email:parent:${selector}` };
+          }
+          const parentSibling = parent.nextElementSibling;
+          if (parentSibling && isElementVisible(parentSibling) && !containerHasEditableEmailInput(doc, parentSibling)) {
+            const parentSiblingText = (parentSibling.textContent ?? "").trim();
+            if (parentSiblingText.length > 0 && parentSiblingText.length <= 200 && !hasNegativeAccountEmailContext(parentSibling, parentSiblingText) && elementContainsPlainTextEmail(parentSibling)) {
+              return { found: true, matchedBy: `account-email:parent-sibling:${selector}` };
+            }
+          }
+          const grandParent = parent.parentElement;
+          if (grandParent && isCompactReadOnlyEmailContainer(doc, grandParent) && elementContainsPlainTextEmail(grandParent)) {
+            return { found: true, matchedBy: `account-email:grandparent:${selector}` };
+          }
+        }
+      }
+    }
+    return { found: false };
+  }
+  function resolveAndPopulateWorkdayEmail(doc, email) {
+    const editableLookup = findUniqueInputField(doc, WORKDAY_EMAIL_CONFIG);
+    if (editableLookup.status === "ambiguous") {
+      return {
+        ok: false,
+        status: "field_ambiguous",
+        field: "email",
+        label: "Email",
+        message: editableLookup.reason
+      };
+    }
+    if (editableLookup.status === "found") {
+      return populateMatchedField(doc, email, WORKDAY_EMAIL_CONFIG, "missing_value");
+    }
+    const accountEmail = detectWorkdayAccountEmailDisplay(doc);
+    if (accountEmail.found) {
+      return {
+        ok: true,
+        status: "account_email_present",
+        field: "email",
+        label: "Email",
+        message: "Already provided by Workday.",
+        ...accountEmail.matchedBy ? { matchedBy: accountEmail.matchedBy } : {}
+      };
+    }
+    if (!email.trim()) {
+      return {
+        ok: false,
+        status: "missing_value",
+        field: "email",
+        label: "Email",
+        message: "Email is missing from your profile."
+      };
+    }
+    return {
+      ok: false,
+      status: "field_not_found",
+      field: "email",
+      label: "Email",
+      message: "Email field could not be identified."
+    };
+  }
   function autofillWorkdayEmail(doc, url, email, adapter = new WorkdayAdapter()) {
     if (!isWorkdayApplicationPage(doc, url, adapter)) {
       return {
@@ -793,7 +1043,7 @@
         message: "Autofill is only supported on Workday application pages."
       };
     }
-    return populateMatchedField(doc, email, WORKDAY_EMAIL_CONFIG, "missing_value");
+    return resolveAndPopulateWorkdayEmail(doc, email);
   }
   function autofillWorkdayFields(doc, url, values, adapter = new WorkdayAdapter()) {
     if (!isWorkdayApplicationPage(doc, url, adapter)) {
@@ -827,7 +1077,7 @@
     const results = [
       populateMatchedField(doc, values.firstName, WORKDAY_FIRST_NAME_CONFIG, "missing_first_name"),
       populateMatchedField(doc, values.lastName, WORKDAY_LAST_NAME_CONFIG, "missing_value"),
-      populateMatchedField(doc, values.email, WORKDAY_EMAIL_CONFIG, "missing_value")
+      resolveAndPopulateWorkdayEmail(doc, values.email)
     ];
     return {
       ok: results.some((item) => item.ok),
@@ -1040,6 +1290,71 @@
       };
     }
   }
+  async function getUserProfile() {
+    try {
+      const result = await chrome.storage.local.get(STORAGE_KEYS.USER_PROFILE);
+      return normalizeUserProfile(result[STORAGE_KEYS.USER_PROFILE]);
+    } catch (error) {
+      throw formatStorageError("loading user profile", error);
+    }
+  }
+
+  // src/shared/backend.ts
+  var BACKEND_BASE = "http://127.0.0.1:8765";
+  var TOKEN_STORAGE_KEY = "katomation_backend_token";
+  function isExtensionPage() {
+    return typeof location !== "undefined" && location.protocol === "chrome-extension:";
+  }
+  async function ensurePaired() {
+    const stored = await chrome.storage.local.get(TOKEN_STORAGE_KEY);
+    const existing = stored[TOKEN_STORAGE_KEY];
+    if (typeof existing === "string" && existing.trim()) {
+      return existing.trim();
+    }
+    if (isExtensionPage()) {
+      return pairWithBackend();
+    }
+    const response = await chrome.runtime.sendMessage({ type: "ENSURE_PAIRED" });
+    if (response && "token" in response && response.ok && response.token) {
+      return response.token;
+    }
+    throw new Error(response && "error" in response ? response.error : "Unable to pair with the local KAtomation backend.");
+  }
+  async function getBackendToken() {
+    return ensurePaired();
+  }
+  async function pairWithBackend() {
+    const response = await fetch(`${BACKEND_BASE}/v1/pair`, {
+      method: "GET",
+      headers: { Accept: "application/json" }
+    });
+    if (!response.ok) {
+      throw new Error("Unable to pair with the local KAtomation backend.");
+    }
+    const payload = await response.json();
+    if (!payload.token) {
+      throw new Error("Backend pairing response did not include a token.");
+    }
+    await chrome.storage.local.set({ [TOKEN_STORAGE_KEY]: payload.token });
+    return payload.token;
+  }
+  async function backendFetch(path, init = {}) {
+    const token = await getBackendToken();
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    if (!headers.has("Accept")) {
+      headers.set("Accept", "application/json");
+    }
+    return fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+  }
+  async function backendJson(path, init = {}) {
+    const response = await backendFetch(path, init);
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error(`Backend ${path} failed: ${response.status} ${detail}`);
+    }
+    return await response.json();
+  }
 
   // src/background/background.ts
   var RESTRICTED_URL_PREFIXES = [
@@ -1057,6 +1372,27 @@
     const lower = url.toLowerCase();
     return RESTRICTED_URL_PREFIXES.some((prefix) => lower.startsWith(prefix));
   }
+  async function pairAndMigrate() {
+    await pairWithBackend();
+    const profile = await getUserProfile();
+    await backendJson("/v1/profile/migrate-extension", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(profile)
+    });
+  }
+  async function pairWithRetry(attempts = 8) {
+    let lastError;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        return await pairWithBackend();
+      } catch (error) {
+        lastError = error;
+        await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("Unable to pair with the local KAtomation backend.");
+  }
   chrome.runtime.onInstalled.addListener(async () => {
     const existing = await chrome.storage.local.get([
       STORAGE_KEYS.USER_PROFILE,
@@ -1072,6 +1408,16 @@
         [STORAGE_KEYS.APPLICATION_ANSWERS]: []
       });
     }
+    try {
+      await pairAndMigrate();
+    } catch {
+    }
+  });
+  chrome.runtime.onStartup.addListener(() => {
+    void pairWithRetry().catch(() => {
+    });
+  });
+  void pairWithRetry().catch(() => {
   });
   chrome.tabs.onRemoved.addListener((tabId) => {
     tabDetectionCache.delete(tabId);
@@ -1286,6 +1632,53 @@
         void handleWorkdayFieldsAutofill().then(sendResponse).catch((error) => {
           const messageText = error instanceof Error ? error.message : "Autofill failed.";
           sendResponse(autofillBatchResponse(createBatchForAllFields("failed", messageText)));
+        });
+        return true;
+      }
+      if (message.type === "AUTOMATION_STATUS") {
+        sendResponse({ ok: true, automation: message.status });
+        return false;
+      }
+      if (message.type === "ENSURE_PAIRED") {
+        void pairWithRetry().then((token) => sendResponse({ ok: true, token })).catch((error) => {
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : "Unable to pair with the local backend"
+          });
+        });
+        return true;
+      }
+      if (message.type === "GET_BACKEND_STATUS") {
+        void backendJson("/v1/status").then((backend) => sendResponse({ ok: true, backend })).catch((error) => {
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : "Backend unavailable"
+          });
+        });
+        return true;
+      }
+      if (message.type === "GET_HISTORY") {
+        void backendJson("/v1/history").then((history) => sendResponse({ ok: true, history })).catch((error) => {
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : "History unavailable"
+          });
+        });
+        return true;
+      }
+      if (message.type === "GET_AUTOMATION_STATUS" || message.type === "PAUSE_AUTOMATION" || message.type === "STOP_AUTOMATION" || message.type === "START_AUTOMATION" || message.type === "RESUME_AUTOMATION") {
+        void getActiveTab().then(async (tab) => {
+          if (!tab?.id) {
+            sendResponse({ ok: false, error: "No active tab" });
+            return;
+          }
+          const response = await chrome.tabs.sendMessage(tab.id, message);
+          sendResponse(response ?? { ok: false, error: "No content script response" });
+        }).catch((error) => {
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : "Unable to reach the application tab"
+          });
         });
         return true;
       }

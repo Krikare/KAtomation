@@ -250,6 +250,63 @@
     }
   }
 
+  // src/shared/backend.ts
+  var BACKEND_BASE = "http://127.0.0.1:8765";
+  var TOKEN_STORAGE_KEY = "katomation_backend_token";
+  function isExtensionPage() {
+    return typeof location !== "undefined" && location.protocol === "chrome-extension:";
+  }
+  async function ensurePaired() {
+    const stored = await chrome.storage.local.get(TOKEN_STORAGE_KEY);
+    const existing = stored[TOKEN_STORAGE_KEY];
+    if (typeof existing === "string" && existing.trim()) {
+      return existing.trim();
+    }
+    if (isExtensionPage()) {
+      return pairWithBackend();
+    }
+    const response = await chrome.runtime.sendMessage({ type: "ENSURE_PAIRED" });
+    if (response && "token" in response && response.ok && response.token) {
+      return response.token;
+    }
+    throw new Error(response && "error" in response ? response.error : "Unable to pair with the local KAtomation backend.");
+  }
+  async function getBackendToken() {
+    return ensurePaired();
+  }
+  async function pairWithBackend() {
+    const response = await fetch(`${BACKEND_BASE}/v1/pair`, {
+      method: "GET",
+      headers: { Accept: "application/json" }
+    });
+    if (!response.ok) {
+      throw new Error("Unable to pair with the local KAtomation backend.");
+    }
+    const payload = await response.json();
+    if (!payload.token) {
+      throw new Error("Backend pairing response did not include a token.");
+    }
+    await chrome.storage.local.set({ [TOKEN_STORAGE_KEY]: payload.token });
+    return payload.token;
+  }
+  async function backendFetch(path, init = {}) {
+    const token = await getBackendToken();
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    if (!headers.has("Accept")) {
+      headers.set("Accept", "application/json");
+    }
+    return fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+  }
+  async function backendJson(path, init = {}) {
+    const response = await backendFetch(path, init);
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error(`Backend ${path} failed: ${response.status} ${detail}`);
+    }
+    return await response.json();
+  }
+
   // src/options/options.ts
   var PERSONAL_FIELD_KEYS = [
     "firstName",
@@ -903,7 +960,47 @@
         const nextProfile = readProfileForm();
         const saved = await saveUserProfile(nextProfile);
         populateProfileForm(saved);
-        setStatus("save-status", "Profile saved locally.", "success");
+        try {
+          await backendJson("/v1/profile/migrate-extension", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(saved)
+          });
+          const workAuthorized = document.getElementById("workAuthorized")?.value || "";
+          const sponsorshipRequired = document.getElementById("sponsorshipRequired")?.value || "";
+          const noticePeriod = document.getElementById("noticePeriod")?.value || "";
+          const expectedSalary = document.getElementById("expectedSalary")?.value || "";
+          const salaryCurrency = document.getElementById("salaryCurrency")?.value || "";
+          const careerGoals = document.getElementById("careerGoals")?.value || "";
+          const motivations = document.getElementById("motivations")?.value || "";
+          const disclosure = document.getElementById("disclosurePreference")?.value || "prefer_not_to_say";
+          const current = await backendJson("/v1/profile");
+          const preferences = {
+            ...current.preferences || {},
+            work_authorized: workAuthorized,
+            sponsorship_required: sponsorshipRequired,
+            notice_period: noticePeriod,
+            expected_salary: expectedSalary,
+            salary_currency: salaryCurrency
+          };
+          const demographics = {
+            ...current.demographics || {},
+            disclosure_preference: disclosure
+          };
+          const openEnded = {
+            ...current.open_ended || {},
+            career_goals: careerGoals,
+            motivations
+          };
+          await backendJson("/v1/profile", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...current, preferences, demographics, open_ended: openEnded })
+          });
+          setStatus("save-status", "Profile saved locally and synced to the backend.", "success");
+        } catch {
+          setStatus("save-status", "Profile saved locally. Start the backend to sync.", "success");
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : "Failed to save profile.";
         setStatus("save-status", message, "error");

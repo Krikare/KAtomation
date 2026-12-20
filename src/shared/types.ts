@@ -106,8 +106,10 @@ export type AutofillStatusCode =
   | 'missing_first_name'
   | 'missing_value'
   | 'field_not_found'
+  | 'not_found'
   | 'field_ambiguous'
   | 'already_populated'
+  | 'account_email_present'
   | 'unsupported_page'
   | 'storage_error'
   | 'failed';
@@ -139,10 +141,23 @@ export type ExtensionMessage =
   | { type: 'AUTOFILL_WORKDAY_FIRST_NAME' }
   | { type: 'EXECUTE_FIRST_NAME_AUTOFILL'; firstName: string }
   | { type: 'AUTOFILL_WORKDAY_FIELDS' }
-  | { type: 'EXECUTE_WORKDAY_FIELDS_AUTOFILL'; values: WorkdayBasicProfileValues };
+  | { type: 'EXECUTE_WORKDAY_FIELDS_AUTOFILL'; values: WorkdayBasicProfileValues }
+  | { type: 'GET_AUTOMATION_STATUS' }
+  | { type: 'PAUSE_AUTOMATION' }
+  | { type: 'STOP_AUTOMATION' }
+  | { type: 'START_AUTOMATION' }
+  | { type: 'RESUME_AUTOMATION' }
+  | { type: 'AUTOMATION_STATUS'; status: unknown }
+  | { type: 'GET_BACKEND_STATUS' }
+  | { type: 'GET_HISTORY' }
+  | { type: 'ENSURE_PAIRED' };
 
 export type ExtensionMessageResponse =
   | { ok: true; detection: PlatformDetectionResult }
   | { ok: true; result: AutofillFieldResult }
   | { ok: true; batch: WorkdayAutofillBatchResult }
+  | { ok: true; automation: unknown }
+  | { ok: true; backend: unknown }
+  | { ok: true; history: unknown }
+  | { ok: true; token: string }
   | { ok: false; error: string };

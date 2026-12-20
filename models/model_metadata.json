@@ -1,0 +1,133 @@
+{
+  "model_version": "katomation-qclf-20261220T085634Z",
+  "trained_at": "2026-12-20T08:56:34.704702+00:00",
+  "algorithm": "TF-IDF word+char + LogisticRegression",
+  "calibration": false,
+  "hyperparameters": {
+    "C": 4.0,
+    "word_ngram": [
+      1,
+      2
+    ],
+    "char_ngram": [
+      3,
+      5
+    ]
+  },
+  "search": {
+    "best": {
+      "c_value": 4.0,
+      "word_ngram": [
+        1,
+        2
+      ],
+      "char_ngram": [
+        3,
+        5
+      ],
+      "calibrate": false,
+      "accuracy": 0.8930099857346647,
+      "macro_f1": 0.8911567781549011
+    },
+    "candidates": [
+      {
+        "c_value": 4.0,
+        "word_ngram": [
+          1,
+          2
+        ],
+        "char_ngram": [
+          3,
+          5
+        ],
+        "calibrate": false,
+        "accuracy": 0.8930099857346647,
+        "macro_f1": 0.8911567781549011
+      },
+      {
+        "c_value": 4.0,
+        "word_ngram": [
+          1,
+          2
+        ],
+        "char_ngram": [
+          2,
+          5
+        ],
+        "calibrate": true,
+        "accuracy": 0.891583452211127,
+        "macro_f1": 0.8908398401950484
+      },
+      {
+        "c_value": 6.0,
+        "word_ngram": [
+          1,
+          2
+        ],
+        "char_ngram": [
+          3,
+          5
+        ],
+        "calibrate": true,
+        "accuracy": 0.8901569186875892,
+        "macro_f1": 0.8903421751304543
+      },
+      {
+        "c_value": 4.0,
+        "word_ngram": [
+          1,
+          2
+        ],
+        "char_ngram": [
+          3,
+          5
+        ],
+        "calibrate": true,
+        "accuracy": 0.8873038516405135,
+        "macro_f1": 0.8880315803341141
+      },
+      {
+        "c_value": 2.0,
+        "word_ngram": [
+          1,
+          2
+        ],
+        "char_ngram": [
+          3,
+          5
+        ],
+        "calibrate": true,
+        "accuracy": 0.8830242510699001,
+        "macro_f1": 0.883625148023761
+      },
+      {
+        "c_value": 4.0,
+        "word_ngram": [
+          1,
+          3
+        ],
+        "char_ngram": [
+          3,
+          5
+        ],
+        "calibrate": true,
+        "accuracy": 0.884450784593438,
+        "macro_f1": 0.8834130528577822
+      }
+    ]
+  },
+  "dataset": {
+    "train": 4365,
+    "validation": 701,
+    "heldout_test": 700,
+    "categories": 127
+  },
+  "heldout_test_metrics": {
+    "accuracy": 0.8928571428571429,
+    "macro_f1": 0.8994539194006856
+  },
+  "train_seconds": 4.5005394170293584,
+  "confidence_threshold": 0.42,
+  "margin_threshold": 0.08,
+  "artifact": "katomation_model.joblib"
+}

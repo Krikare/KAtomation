@@ -1,15 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "K{Atomation}",
-  "version": "0.1.0",
-  "description": "Universal job application autofill extension using locally stored user information.",
+  "name": "KAtomation",
+  "version": "1.0.0",
+  "description": "Local job application automation using a personal profile and an on-device question classifier.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "K{Atomation}",
+    "default_title": "KAtomation",
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -26,16 +26,21 @@
       "matches": [
         "*://*.myworkdayjobs.com/*",
         "*://*.myworkday.com/*",
-        "*://*.greenhouse.io/*"
+        "*://*.greenhouse.io/*",
+        "*://*.lever.co/*",
+        "*://*.ashbyhq.com/*",
+        "*://*.smartrecruiters.com/*",
+        "*://*.icims.com/*",
+        "*://*.taleo.net/*",
+        "*://*.successfactors.com/*",
+        "http://127.0.0.1/*",
+        "http://localhost/*"
       ],
-      "js": [
-        "content/content.js"
-      ],
+      "js": ["content/content.js"],
       "run_at": "document_idle"
     }
   ],
-  "permissions": [
-    "storage",
-    "activeTab"
-  ]
+  "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1:8765/*", "http://localhost:8765/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"]
 }

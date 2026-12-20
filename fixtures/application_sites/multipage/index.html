@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Northwind Labs — Software Engineer</title>
+    <style>
+      body { font-family: sans-serif; max-width: 760px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input, select, textarea { width: 100%; padding: 8px; margin-top: 4px; }
+      .error { color: #b91c1c; }
+      .page { display: none; }
+      .page.active { display: block; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Northwind Labs</p>
+    <h1 data-job-title>Software Engineer</h1>
+    <article data-job-description>
+      Northwind Labs is hiring a Software Engineer. Required skills: Python, SQL, FastAPI.
+      Responsibilities: develop backend services, collaborate with product, implement APIs.
+      Location: Remote. Required experience: 3 years. Education: bachelor degree.
+      Job reference: NW-1042
+    </article>
+
+    <form id="application">
+      <section class="page active" data-step="1">
+        <h2>Personal details</h2>
+        <label for="resume">Upload resume</label>
+        <input id="resume" name="resume" type="file" accept=".pdf,.docx" required />
+        <label for="first_name">First name *</label>
+        <input id="first_name" name="first_name" required />
+        <label for="last_name">Last name *</label>
+        <input id="last_name" name="last_name" required />
+        <label for="email">Email *</label>
+        <input id="email" name="email" type="email" required />
+        <label for="phone">Phone number *</label>
+        <input id="phone" name="phone" type="tel" required />
+        <button type="button" id="next1">Next</button>
+      </section>
+
+      <section class="page" data-step="2">
+        <h2>Experience and eligibility</h2>
+        <label for="years">Total years of experience *</label>
+        <input id="years" name="years" type="number" required />
+        <label for="auth">Are you authorized to work in this country? *</label>
+        <select id="auth" name="auth" required>
+          <option value="">Select</option>
+          <option>Yes</option>
+          <option>No</option>
+        </select>
+        <label for="sponsor">Will you require visa sponsorship? *</label>
+        <select id="sponsor" name="sponsor" required>
+          <option value="">Select</option>
+          <option>Yes</option>
+          <option>No</option>
+        </select>
+        <label for="linkedin">LinkedIn URL</label>
+        <input id="linkedin" name="linkedin" />
+        <p id="step2-error" class="error" hidden>Please complete all required fields.</p>
+        <button type="button" id="next2">Continue</button>
+      </section>
+
+      <section class="page" data-step="3">
+        <h2>Review</h2>
+        <label for="summary">Tell us about yourself</label>
+        <textarea id="summary" name="summary" rows="4"></textarea>
+        <button type="button" id="submit">Submit Application</button>
+      </section>
+    </form>
+
+    <section id="confirm" hidden>
+      <h2>Thank you for applying</h2>
+      <p>Your application has been submitted. Confirmation number NW-1042-OK</p>
+    </section>
+
+    <script>
+      const pages = [...document.querySelectorAll('.page')];
+      function show(step) {
+        pages.forEach((page) => page.classList.toggle('active', page.dataset.step === String(step)));
+      }
+      document.getElementById('next1').onclick = () => {
+        const required = ['first_name', 'last_name', 'email', 'phone'];
+        if (required.some((id) => !document.getElementById(id).value.trim())) return;
+        show(2);
+      };
+      document.getElementById('next2').onclick = () => {
+        const years = document.getElementById('years').value;
+        const auth = document.getElementById('auth').value;
+        const sponsor = document.getElementById('sponsor').value;
+        const err = document.getElementById('step2-error');
+        if (!years || !auth || !sponsor) {
+          err.hidden = false;
+          return;
+        }
+        err.hidden = true;
+        show(3);
+      };
+      document.getElementById('submit').onclick = () => {
+        document.getElementById('application').hidden = true;
+        document.getElementById('confirm').hidden = false;
+      };
+    </script>
+  </body>
+</html>

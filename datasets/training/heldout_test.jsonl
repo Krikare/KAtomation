@@ -1,0 +1,700 @@
+{"text": "I agree to data processing", "label": "consent_privacy", "group_id": "consent_privacy:cc1a42a3fae7", "source": "generated"}
+{"text": "Workday: I agree to data processing", "label": "consent_privacy", "group_id": "consent_privacy:cc1a42a3fae7", "source": "generated"}
+{"text": "Agree to privacy terms", "label": "consent_privacy", "group_id": "consent_privacy:2e260a01ff00", "source": "generated"}
+{"text": "Acknowledge privacy policy", "label": "consent_privacy", "group_id": "consent_privacy:2161eb832a99", "source": "generated"}
+{"text": "Ashby question: Employment type for this role", "label": "employment_type", "group_id": "employment_type:cf92d1798a43", "source": "generated"}
+{"text": "Employment type for this role", "label": "employment_type", "group_id": "employment_type:cf92d1798a43", "source": "generated"}
+{"text": "Contract or permanent", "label": "employment_type", "group_id": "employment_type:d6ddc4507152", "source": "generated"}
+{"text": "Type of role", "label": "employment_type", "group_id": "employment_type:aea3b8703f28", "source": "generated"}
+{"text": "Do you consent to a background check?", "label": "willing_to_background_check", "group_id": "willing_to_background_check:6d8cad649e94", "source": "generated"}
+{"text": "Background check yes or no", "label": "willing_to_background_check", "group_id": "willing_to_background_check:b09560ed871a", "source": "generated"}
+{"text": "Greenhouse application: Background check yes or no", "label": "willing_to_background_check", "group_id": "willing_to_background_check:b09560ed871a", "source": "generated"}
+{"text": "Consent to background verification", "label": "willing_to_background_check", "group_id": "willing_to_background_check:30f9dd77709b", "source": "generated"}
+{"text": "Current organization", "label": "current_company", "group_id": "current_company:dad435b373b5", "source": "generated"}
+{"text": "Work history: Current organization", "label": "current_company", "group_id": "current_company:dad435b373b5", "source": "generated"}
+{"text": "Employment — Current organization", "label": "current_company", "group_id": "current_company:dad435b373b5", "source": "generated"}
+{"text": "Experience: Current organization", "label": "current_company", "group_id": "current_company:dad435b373b5", "source": "generated"}
+{"text": "Work history: Current company", "label": "current_company", "group_id": "current_company:b44c6ab952f5", "source": "generated"}
+{"text": "Employment — Current company", "label": "current_company", "group_id": "current_company:b44c6ab952f5", "source": "generated"}
+{"text": "Ashby question: Current company", "label": "current_company", "group_id": "current_company:b44c6ab952f5", "source": "generated"}
+{"text": "Experience: Current company", "label": "current_company", "group_id": "current_company:b44c6ab952f5", "source": "generated"}
+{"text": "Current company", "label": "current_company", "group_id": "current_company:b44c6ab952f5", "source": "generated"}
+{"text": "Experience: Present employer", "label": "current_company", "group_id": "current_company:bac156845442", "source": "generated"}
+{"text": "Employment — Present employer", "label": "current_company", "group_id": "current_company:bac156845442", "source": "generated"}
+{"text": "Present employer", "label": "current_company", "group_id": "current_company:bac156845442", "source": "generated"}
+{"text": "Work history: Present employer", "label": "current_company", "group_id": "current_company:bac156845442", "source": "generated"}
+{"text": "Ashby question: Present employer", "label": "current_company", "group_id": "current_company:bac156845442", "source": "generated"}
+{"text": "Please select job function", "label": "job_function", "group_id": "job_function:351f4c86d41f", "source": "generated"}
+{"text": "Job function if applicable", "label": "job_function", "group_id": "job_function:ad56b8e67ec5", "source": "generated"}
+{"text": "Functional area", "label": "job_function", "group_id": "job_function:e48b67bf45ad", "source": "generated"}
+{"text": "Greenhouse application: Functional area", "label": "job_function", "group_id": "job_function:e48b67bf45ad", "source": "generated"}
+{"text": "authorisation to work in the job country", "label": "work_authorization", "group_id": "work_authorization:77f8941184ef", "source": "generated"}
+{"text": "Greenhouse application: Authorization to work in the job country", "label": "work_authorization", "group_id": "work_authorization:77f8941184ef", "source": "generated"}
+{"text": "Authorization to work in the job country", "label": "work_authorization", "group_id": "work_authorization:77f8941184ef", "source": "generated"}
+{"text": "Please complete: Legal right to work", "label": "work_authorization", "group_id": "work_authorization:11766c2ad16d", "source": "generated"}
+{"text": "Legal right to work", "label": "work_authorization", "group_id": "work_authorization:11766c2ad16d", "source": "generated"}
+{"text": "Can you legally work in this country?", "label": "work_authorization", "group_id": "work_authorization:c22af141f233", "source": "generated"}
+{"text": "Ashby question: Can you legally work in this country?", "label": "work_authorization", "group_id": "work_authorization:c22af141f233", "source": "generated"}
+{"text": "Education — Academic start date", "label": "education_start_date", "group_id": "education_start_date:2f9bd8ee0cf7", "source": "generated"}
+{"text": "Academic history: Academic start date", "label": "education_start_date", "group_id": "education_start_date:2f9bd8ee0cf7", "source": "generated"}
+{"text": "Academic start date", "label": "education_start_date", "group_id": "education_start_date:2f9bd8ee0cf7", "source": "generated"}
+{"text": "Greenhouse application: Academic start date", "label": "education_start_date", "group_id": "education_start_date:2f9bd8ee0cf7", "source": "generated"}
+{"text": "Education — Academic from date", "label": "education_start_date", "group_id": "education_start_date:c976f35d5b86", "source": "generated"}
+{"text": "Academic from date", "label": "education_start_date", "group_id": "education_start_date:c976f35d5b86", "source": "generated"}
+{"text": "Academic history: Academic from date", "label": "education_start_date", "group_id": "education_start_date:c976f35d5b86", "source": "generated"}
+{"text": "Education — Enrollment date", "label": "education_start_date", "group_id": "education_start_date:cd7dfd208934", "source": "generated"}
+{"text": "Academic history: Enrollment date", "label": "education_start_date", "group_id": "education_start_date:cd7dfd208934", "source": "generated"}
+{"text": "Enrollment date", "label": "education_start_date", "group_id": "education_start_date:cd7dfd208934", "source": "generated"}
+{"text": "Morning or evening shift", "label": "shift_preference", "group_id": "shift_preference:05f7b6e64b63", "source": "generated"}
+{"text": "Greenhouse application: Morning or evening shift", "label": "shift_preference", "group_id": "shift_preference:05f7b6e64b63", "source": "generated"}
+{"text": "Work shift preference", "label": "shift_preference", "group_id": "shift_preference:d01748307b43", "source": "generated"}
+{"text": "Shift you prefer", "label": "shift_preference", "group_id": "shift_preference:05f5e2856274", "source": "generated"}
+{"text": "Greenhouse application: Academic degree", "label": "degree", "group_id": "degree:77697daf81a9", "source": "generated"}
+{"text": "Education — Academic degree", "label": "degree", "group_id": "degree:77697daf81a9", "source": "generated"}
+{"text": "Academic degree", "label": "degree", "group_id": "degree:77697daf81a9", "source": "generated"}
+{"text": "Academic history: Academic degree", "label": "degree", "group_id": "degree:77697daf81a9", "source": "generated"}
+{"text": "Academic history: Degree/Qualification", "label": "degree", "group_id": "degree:2329e9aef304", "source": "generated"}
+{"text": "Education — Degree/Qualification", "label": "degree", "group_id": "degree:2329e9aef304", "source": "generated"}
+{"text": "Ashby question: Degree/Qualification", "label": "degree", "group_id": "degree:2329e9aef304", "source": "generated"}
+{"text": "Degree/Qualification", "label": "degree", "group_id": "degree:2329e9aef304", "source": "generated"}
+{"text": "degree/qualificaton", "label": "degree", "group_id": "degree:2329e9aef304", "source": "generated"}
+{"text": "Lever form field — Bachelor or Master", "label": "degree", "group_id": "degree:29b61f71309f", "source": "generated"}
+{"text": "Bachelor or Master", "label": "degree", "group_id": "degree:29b61f71309f", "source": "generated"}
+{"text": "Academic history: Bachelor or Master", "label": "degree", "group_id": "degree:29b61f71309f", "source": "generated"}
+{"text": "Education — Bachelor or Master", "label": "degree", "group_id": "degree:29b61f71309f", "source": "generated"}
+{"text": "Employment — Your current role", "label": "current_job_title", "group_id": "current_job_title:b12b3d0740d4", "source": "generated"}
+{"text": "Work history: Your current role", "label": "current_job_title", "group_id": "current_job_title:b12b3d0740d4", "source": "generated"}
+{"text": "Your current role", "label": "current_job_title", "group_id": "current_job_title:b12b3d0740d4", "source": "generated"}
+{"text": "Employment — Current occupation", "label": "current_job_title", "group_id": "current_job_title:f0cb0ed72f5e", "source": "generated"}
+{"text": "Work history: Current occupation", "label": "current_job_title", "group_id": "current_job_title:f0cb0ed72f5e", "source": "generated"}
+{"text": "Greenhouse application: Current occupation", "label": "current_job_title", "group_id": "current_job_title:f0cb0ed72f5e", "source": "generated"}
+{"text": "Current occupation", "label": "current_job_title", "group_id": "current_job_title:f0cb0ed72f5e", "source": "generated"}
+{"text": "Title of current role", "label": "current_job_title", "group_id": "current_job_title:5bcb2dc2ace3", "source": "generated"}
+{"text": "Employment — Title of current role", "label": "current_job_title", "group_id": "current_job_title:5bcb2dc2ace3", "source": "generated"}
+{"text": "Work history: Title of current role", "label": "current_job_title", "group_id": "current_job_title:5bcb2dc2ace3", "source": "generated"}
+{"text": "Disclosure preference", "label": "demographic_disclosure_preferences", "group_id": "demographic_disclosure_preferences:dd15f0338ace", "source": "generated"}
+{"text": "Prefer not to say demographics", "label": "demographic_disclosure_preferences", "group_id": "demographic_disclosure_preferences:8d9186f36721", "source": "generated"}
+{"text": "Application question: Prefer not to say demographics", "label": "demographic_disclosure_preferences", "group_id": "demographic_disclosure_preferences:8d9186f36721", "source": "generated"}
+{"text": "Voluntary disclosure choice", "label": "demographic_disclosure_preferences", "group_id": "demographic_disclosure_preferences:d59f2c433fb0", "source": "generated"}
+{"text": "What is your email?", "label": "email", "group_id": "email:c81ee7cb6590", "source": "generated"}
+{"text": "Personal details — What is your email?", "label": "email", "group_id": "email:c81ee7cb6590", "source": "generated"}
+{"text": "Contact information: What is your email?", "label": "email", "group_id": "email:c81ee7cb6590", "source": "generated"}
+{"text": "Application question: What is your email?", "label": "email", "group_id": "email:c81ee7cb6590", "source": "generated"}
+{"text": "Contact information: Enter email", "label": "email", "group_id": "email:f80fc27e7313", "source": "generated"}
+{"text": "Enter email", "label": "email", "group_id": "email:f80fc27e7313", "source": "generated"}
+{"text": "Personal details — Enter email", "label": "email", "group_id": "email:f80fc27e7313", "source": "generated"}
+{"text": "Personal details — Your e-mail address", "label": "email", "group_id": "email:8ebef3339c92", "source": "generated"}
+{"text": "your e-mail adress", "label": "email", "group_id": "email:8ebef3339c92", "source": "generated"}
+{"text": "Your e-mail address", "label": "email", "group_id": "email:8ebef3339c92", "source": "generated"}
+{"text": "Contact information: Your e-mail address", "label": "email", "group_id": "email:8ebef3339c92", "source": "generated"}
+{"text": "Contact information: Contact e-mail address", "label": "email", "group_id": "email:76210a63431a", "source": "generated"}
+{"text": "Contact e-mail address", "label": "email", "group_id": "email:76210a63431a", "source": "generated"}
+{"text": "contact e-mail adress", "label": "email", "group_id": "email:76210a63431a", "source": "generated"}
+{"text": "Personal details — Contact e-mail address", "label": "email", "group_id": "email:76210a63431a", "source": "generated"}
+{"text": "Will you require sponsorship in the future?", "label": "require_sponsorship_future", "group_id": "require_sponsorship_future:b7a34fa23f62", "source": "generated"}
+{"text": "will you require sponser ship in the future?", "label": "require_sponsorship_future", "group_id": "require_sponsorship_future:b7a34fa23f62", "source": "generated"}
+{"text": "will you in the future require visa sponser ship?", "label": "require_sponsorship_future", "group_id": "require_sponsorship_future:2e24af240552", "source": "generated"}
+{"text": "Required field: Will you in the future require visa sponsorship?", "label": "require_sponsorship_future", "group_id": "require_sponsorship_future:2e24af240552", "source": "generated"}
+{"text": "Will you in the future require visa sponsorship?", "label": "require_sponsorship_future", "group_id": "require_sponsorship_future:2e24af240552", "source": "generated"}
+{"text": "future need for sponser ship", "label": "require_sponsorship_future", "group_id": "require_sponsorship_future:d78ce9546e6a", "source": "generated"}
+{"text": "Future need for sponsorship", "label": "require_sponsorship_future", "group_id": "require_sponsorship_future:d78ce9546e6a", "source": "generated"}
+{"text": "Immigration sponsorship", "label": "visa_sponsorship", "group_id": "visa_sponsorship:fc4a3b3440d4", "source": "generated"}
+{"text": "Required field: Immigration sponsorship", "label": "visa_sponsorship", "group_id": "visa_sponsorship:fc4a3b3440d4", "source": "generated"}
+{"text": "immigration sponser ship", "label": "visa_sponsorship", "group_id": "visa_sponsorship:fc4a3b3440d4", "source": "generated"}
+{"text": "Application question: Visa sponsor required?", "label": "visa_sponsorship", "group_id": "visa_sponsorship:c48f3f906389", "source": "generated"}
+{"text": "Visa sponsor required?", "label": "visa_sponsorship", "group_id": "visa_sponsorship:c48f3f906389", "source": "generated"}
+{"text": "Do you need sponsorship?", "label": "visa_sponsorship", "group_id": "visa_sponsorship:90b6f14ff8fc", "source": "generated"}
+{"text": "do you need sponser ship?", "label": "visa_sponsorship", "group_id": "visa_sponsorship:90b6f14ff8fc", "source": "generated"}
+{"text": "remote working experiance", "label": "remote_work_experience", "group_id": "remote_work_experience:10cf42fa6d23", "source": "generated"}
+{"text": "Remote working experience", "label": "remote_work_experience", "group_id": "remote_work_experience:10cf42fa6d23", "source": "generated"}
+{"text": "distributed work experiance", "label": "remote_work_experience", "group_id": "remote_work_experience:314711a24a50", "source": "generated"}
+{"text": "Please complete: Distributed work experience", "label": "remote_work_experience", "group_id": "remote_work_experience:314711a24a50", "source": "generated"}
+{"text": "Distributed work experience", "label": "remote_work_experience", "group_id": "remote_work_experience:314711a24a50", "source": "generated"}
+{"text": "please indicate remote work experiance", "label": "remote_work_experience", "group_id": "remote_work_experience:59802833b3fd", "source": "generated"}
+{"text": "Please indicate remote work experience", "label": "remote_work_experience", "group_id": "remote_work_experience:59802833b3fd", "source": "generated"}
+{"text": "Greenhouse application: I agree to the terms of application", "label": "terms_agreement", "group_id": "terms_agreement:9d9ea15a8a92", "source": "generated"}
+{"text": "I agree to the terms of application", "label": "terms_agreement", "group_id": "terms_agreement:9d9ea15a8a92", "source": "generated"}
+{"text": "Greenhouse application: I accept the terms", "label": "terms_agreement", "group_id": "terms_agreement:b9dfd7ad15fa", "source": "generated"}
+{"text": "I accept the terms", "label": "terms_agreement", "group_id": "terms_agreement:b9dfd7ad15fa", "source": "generated"}
+{"text": "Please agree to the terms", "label": "terms_agreement", "group_id": "terms_agreement:4ed6bfd00eaf", "source": "generated"}
+{"text": "Ashby question: Please agree to the terms", "label": "terms_agreement", "group_id": "terms_agreement:4ed6bfd00eaf", "source": "generated"}
+{"text": "Please provide veteran status if you wish", "label": "veteran_status", "group_id": "veteran_status:6b7f06ef3a2d", "source": "generated"}
+{"text": "Veteran selection", "label": "veteran_status", "group_id": "veteran_status:4e89cc583b1d", "source": "generated"}
+{"text": "Voluntary veteran disclosure", "label": "veteran_status", "group_id": "veteran_status:13fe7ffa6522", "source": "generated"}
+{"text": "Academic result", "label": "grade", "group_id": "grade:2239a130c841", "source": "generated"}
+{"text": "Greenhouse application: Academic result", "label": "grade", "group_id": "grade:2239a130c841", "source": "generated"}
+{"text": "Percentage", "label": "grade", "group_id": "grade:a61dc5054341", "source": "generated"}
+{"text": "Lever form field — First class or equivalent", "label": "grade", "group_id": "grade:8ac3ed223320", "source": "generated"}
+{"text": "First class or equivalent", "label": "grade", "group_id": "grade:8ac3ed223320", "source": "generated"}
+{"text": "Application question: LinkedIn profile required", "label": "linkedin_url", "group_id": "linkedin_url:990df8573fe2", "source": "generated"}
+{"text": "LinkedIn profile", "label": "linkedin_url", "group_id": "linkedin_url:990df8573fe2", "source": "generated"}
+{"text": "linked in profile", "label": "linkedin_url", "group_id": "linkedin_url:990df8573fe2", "source": "generated"}
+{"text": "your linked in profile url", "label": "linkedin_url", "group_id": "linkedin_url:35405da969e6", "source": "generated"}
+{"text": "Your LinkedIn profile URL", "label": "linkedin_url", "group_id": "linkedin_url:35405da969e6", "source": "generated"}
+{"text": "Candidate LinkedIn", "label": "linkedin_url", "group_id": "linkedin_url:c302c03c358a", "source": "generated"}
+{"text": "candidate linked in", "label": "linkedin_url", "group_id": "linkedin_url:c302c03c358a", "source": "generated"}
+{"text": "Grade point scale", "label": "gpa_scale", "group_id": "gpa_scale:0533f53f2d68", "source": "generated"}
+{"text": "GPA denominator", "label": "gpa_scale", "group_id": "gpa_scale:eada6ea4ea6f", "source": "generated"}
+{"text": "Scale used for GPA", "label": "gpa_scale", "group_id": "gpa_scale:c815ec7254b8", "source": "generated"}
+{"text": "Willing to commute onsite", "label": "willing_to_commute", "group_id": "willing_to_commute:9a98e16a2cf4", "source": "generated"}
+{"text": "Can you commute?", "label": "willing_to_commute", "group_id": "willing_to_commute:98cd746c04d2", "source": "generated"}
+{"text": "Ashby question: Can you commute?", "label": "willing_to_commute", "group_id": "willing_to_commute:98cd746c04d2", "source": "generated"}
+{"text": "Required field: Willingness to commute", "label": "willing_to_commute", "group_id": "willing_to_commute:6dc2962577eb", "source": "generated"}
+{"text": "Willingness to commute", "label": "willing_to_commute", "group_id": "willing_to_commute:6dc2962577eb", "source": "generated"}
+{"text": "home street adress", "label": "address", "group_id": "address:f8db309f6dc0", "source": "generated"}
+{"text": "Home street address", "label": "address", "group_id": "address:f8db309f6dc0", "source": "generated"}
+{"text": "Ashby question: Home street address", "label": "address", "group_id": "address:f8db309f6dc0", "source": "generated"}
+{"text": "current adress", "label": "address", "group_id": "address:af271782005c", "source": "generated"}
+{"text": "Please complete: Current address", "label": "address", "group_id": "address:af271782005c", "source": "generated"}
+{"text": "Current address", "label": "address", "group_id": "address:af271782005c", "source": "generated"}
+{"text": "Greenhouse application: Residential street", "label": "address", "group_id": "address:5a14de6f0200", "source": "generated"}
+{"text": "Residential street", "label": "address", "group_id": "address:5a14de6f0200", "source": "generated"}
+{"text": "Please select gender", "label": "gender", "group_id": "gender:2289148330bb", "source": "generated"}
+{"text": "Lever form field — Gender dropdown", "label": "gender", "group_id": "gender:09064591e684", "source": "generated"}
+{"text": "Gender dropdown", "label": "gender", "group_id": "gender:09064591e684", "source": "generated"}
+{"text": "Gender identity", "label": "gender", "group_id": "gender:fe026f276863", "source": "generated"}
+{"text": "Contact information: First", "label": "first_name", "group_id": "first_name:7965ff065cae", "source": "generated"}
+{"text": "Personal details — First", "label": "first_name", "group_id": "first_name:7965ff065cae", "source": "generated"}
+{"text": "Legal name: First", "label": "first_name", "group_id": "first_name:7965ff065cae", "source": "generated"}
+{"text": "First", "label": "first_name", "group_id": "first_name:7965ff065cae", "source": "generated"}
+{"text": "Required field: First", "label": "first_name", "group_id": "first_name:7965ff065cae", "source": "generated"}
+{"text": "Personal details — Given name", "label": "first_name", "group_id": "first_name:cc22efa953f2", "source": "generated"}
+{"text": "Given name", "label": "first_name", "group_id": "first_name:cc22efa953f2", "source": "generated"}
+{"text": "Required field: Given name", "label": "first_name", "group_id": "first_name:cc22efa953f2", "source": "generated"}
+{"text": "Legal name: Given name", "label": "first_name", "group_id": "first_name:cc22efa953f2", "source": "generated"}
+{"text": "Contact information: Given name", "label": "first_name", "group_id": "first_name:cc22efa953f2", "source": "generated"}
+{"text": "Legal name: Personal first name", "label": "first_name", "group_id": "first_name:abb68f6da99d", "source": "generated"}
+{"text": "Contact information: Personal first name", "label": "first_name", "group_id": "first_name:abb68f6da99d", "source": "generated"}
+{"text": "Personal details — Personal first name", "label": "first_name", "group_id": "first_name:abb68f6da99d", "source": "generated"}
+{"text": "Lever form field — Personal first name", "label": "first_name", "group_id": "first_name:abb68f6da99d", "source": "generated"}
+{"text": "Personal first name", "label": "first_name", "group_id": "first_name:abb68f6da99d", "source": "generated"}
+{"text": "Legal name: First/Given Name", "label": "first_name", "group_id": "first_name:1361ddad2947", "source": "generated"}
+{"text": "Contact information: First/Given Name", "label": "first_name", "group_id": "first_name:1361ddad2947", "source": "generated"}
+{"text": "Personal details — First/Given Name", "label": "first_name", "group_id": "first_name:1361ddad2947", "source": "generated"}
+{"text": "First/Given Name", "label": "first_name", "group_id": "first_name:1361ddad2947", "source": "generated"}
+{"text": "Visa status type", "label": "visa_type", "group_id": "visa_type:5877332bbd9b", "source": "generated"}
+{"text": "Which type of visa?", "label": "visa_type", "group_id": "visa_type:b05debd77e09", "source": "generated"}
+{"text": "Type of visa held", "label": "visa_type", "group_id": "visa_type:425d51ca2012", "source": "generated"}
+{"text": "Province", "label": "state", "group_id": "state:205130873699", "source": "generated"}
+{"text": "Please complete: Province required", "label": "state", "group_id": "state:205130873699", "source": "generated"}
+{"text": "Ashby question: Province", "label": "state", "group_id": "state:205130873699", "source": "generated"}
+{"text": "Greenhouse application: Your state", "label": "state", "group_id": "state:f1c69de6d609", "source": "generated"}
+{"text": "Your state", "label": "state", "group_id": "state:f1c69de6d609", "source": "generated"}
+{"text": "Administrative region", "label": "state", "group_id": "state:d270c1c5b04c", "source": "generated"}
+{"text": "Date started", "label": "employment_start_date", "group_id": "employment_start_date:3cac10f2eed7", "source": "generated"}
+{"text": "Required field: Date started", "label": "employment_start_date", "group_id": "employment_start_date:3cac10f2eed7", "source": "generated"}
+{"text": "Work history: Date started", "label": "employment_start_date", "group_id": "employment_start_date:3cac10f2eed7", "source": "generated"}
+{"text": "Employment — Date started", "label": "employment_start_date", "group_id": "employment_start_date:3cac10f2eed7", "source": "generated"}
+{"text": "When did you begin this role?", "label": "employment_start_date", "group_id": "employment_start_date:f0786e370c48", "source": "generated"}
+{"text": "Work history: When did you begin this role?", "label": "employment_start_date", "group_id": "employment_start_date:f0786e370c48", "source": "generated"}
+{"text": "Please complete: When did you begin this role?", "label": "employment_start_date", "group_id": "employment_start_date:f0786e370c48", "source": "generated"}
+{"text": "Employment — When did you begin this role?", "label": "employment_start_date", "group_id": "employment_start_date:f0786e370c48", "source": "generated"}
+{"text": "Work history: When did this employment start?", "label": "employment_start_date", "group_id": "employment_start_date:a31f27aee5c0", "source": "generated"}
+{"text": "When did this employment start?", "label": "employment_start_date", "group_id": "employment_start_date:a31f27aee5c0", "source": "generated"}
+{"text": "Employment — When did this employment start?", "label": "employment_start_date", "group_id": "employment_start_date:a31f27aee5c0", "source": "generated"}
+{"text": "Academic history: Date education ended", "label": "education_end_date", "group_id": "education_end_date:681c40b6dcda", "source": "generated"}
+{"text": "Please complete: Date education ended", "label": "education_end_date", "group_id": "education_end_date:681c40b6dcda", "source": "generated"}
+{"text": "Education — Date education ended", "label": "education_end_date", "group_id": "education_end_date:681c40b6dcda", "source": "generated"}
+{"text": "Date education ended", "label": "education_end_date", "group_id": "education_end_date:681c40b6dcda", "source": "generated"}
+{"text": "End year of education", "label": "education_end_date", "group_id": "education_end_date:087dd98dd0c8", "source": "generated"}
+{"text": "Academic history: End year of education", "label": "education_end_date", "group_id": "education_end_date:087dd98dd0c8", "source": "generated"}
+{"text": "Education — End year of education", "label": "education_end_date", "group_id": "education_end_date:087dd98dd0c8", "source": "generated"}
+{"text": "To month/year education", "label": "education_end_date", "group_id": "education_end_date:7697dfdec319", "source": "generated"}
+{"text": "Education — To month/year education", "label": "education_end_date", "group_id": "education_end_date:7697dfdec319", "source": "generated"}
+{"text": "Application question: To month/year education", "label": "education_end_date", "group_id": "education_end_date:7697dfdec319", "source": "generated"}
+{"text": "Academic history: To month/year education", "label": "education_end_date", "group_id": "education_end_date:7697dfdec319", "source": "generated"}
+{"text": "Application question: Your CGPA", "label": "cgpa", "group_id": "cgpa:13b60a01d4cd", "source": "generated"}
+{"text": "Your CGPA", "label": "cgpa", "group_id": "cgpa:13b60a01d4cd", "source": "generated"}
+{"text": "Academic GPA", "label": "cgpa", "group_id": "cgpa:21c1be815dd2", "source": "generated"}
+{"text": "Cumulative GPA", "label": "cgpa", "group_id": "cgpa:ebd98532a6d4", "source": "generated"}
+{"text": "Permit valid through", "label": "work_permit_expiry", "group_id": "work_permit_expiry:06e1ebb54655", "source": "generated"}
+{"text": "Work permit expiration date", "label": "work_permit_expiry", "group_id": "work_permit_expiry:a3ddba4dec7b", "source": "generated"}
+{"text": "Please provide permit expiry", "label": "work_permit_expiry", "group_id": "work_permit_expiry:213859a631f8", "source": "generated"}
+{"text": "Why choose this role?", "label": "why_this_role", "group_id": "why_this_role:a3097e125b74", "source": "generated"}
+{"text": "What interests you about this position?", "label": "why_this_role", "group_id": "why_this_role:c3615065dee8", "source": "generated"}
+{"text": "Greenhouse application: Why this opportunity?", "label": "why_this_role", "group_id": "why_this_role:706291943ed5", "source": "generated"}
+{"text": "Why this opportunity?", "label": "why_this_role", "group_id": "why_this_role:706291943ed5", "source": "generated"}
+{"text": "Please complete: How did you learn about this opportunity?", "label": "how_did_you_hear", "group_id": "how_did_you_hear:8fd518bfb840", "source": "generated"}
+{"text": "How did you learn about this opportunity?", "label": "how_did_you_hear", "group_id": "how_did_you_hear:8fd518bfb840", "source": "generated"}
+{"text": "Source of application", "label": "how_did_you_hear", "group_id": "how_did_you_hear:d555a9285085", "source": "generated"}
+{"text": "Source", "label": "how_did_you_hear", "group_id": "how_did_you_hear:388cb1a6b836", "source": "generated"}
+{"text": "Graduation YYYY", "label": "graduation_year", "group_id": "graduation_year:08bb6d006148", "source": "generated"}
+{"text": "Graduation date year", "label": "graduation_year", "group_id": "graduation_year:c2dd50f4019b", "source": "generated"}
+{"text": "Application question: Graduation date year", "label": "graduation_year", "group_id": "graduation_year:c2dd50f4019b", "source": "generated"}
+{"text": "Year of completion", "label": "graduation_year", "group_id": "graduation_year:393bc097d368", "source": "generated"}
+{"text": "Required field: Year of completion", "label": "graduation_year", "group_id": "graduation_year:393bc097d368", "source": "generated"}
+{"text": "Contact information: Phone no", "label": "phone_number", "group_id": "phone_number:b5e792288d02", "source": "generated"}
+{"text": "Personal details — Phone no", "label": "phone_number", "group_id": "phone_number:b5e792288d02", "source": "generated"}
+{"text": "Phone no", "label": "phone_number", "group_id": "phone_number:b5e792288d02", "source": "generated"}
+{"text": "Contact number", "label": "phone_number", "group_id": "phone_number:680fb10b90f5", "source": "generated"}
+{"text": "Contact information: Contact number", "label": "phone_number", "group_id": "phone_number:680fb10b90f5", "source": "generated"}
+{"text": "Personal details — Contact number", "label": "phone_number", "group_id": "phone_number:680fb10b90f5", "source": "generated"}
+{"text": "Ashby question: Telephone", "label": "phone_number", "group_id": "phone_number:811fd30b6ce9", "source": "generated"}
+{"text": "Telephone", "label": "phone_number", "group_id": "phone_number:811fd30b6ce9", "source": "generated"}
+{"text": "Personal details — Telephone", "label": "phone_number", "group_id": "phone_number:811fd30b6ce9", "source": "generated"}
+{"text": "Contact information: Telephone", "label": "phone_number", "group_id": "phone_number:811fd30b6ce9", "source": "generated"}
+{"text": "Additional notes", "label": "additional_information", "group_id": "additional_information:b6a5a023a8ea", "source": "generated"}
+{"text": "Other details", "label": "additional_information", "group_id": "additional_information:c64952269770", "source": "generated"}
+{"text": "Workday: Please share additional information", "label": "additional_information", "group_id": "additional_information:a61804377bdd", "source": "generated"}
+{"text": "Please share additional information", "label": "additional_information", "group_id": "additional_information:a61804377bdd", "source": "generated"}
+{"text": "Dissertation title", "label": "thesis_title", "group_id": "thesis_title:6a6529ebaa16", "source": "generated"}
+{"text": "Research thesis title", "label": "thesis_title", "group_id": "thesis_title:a41f1b9215dd", "source": "generated"}
+{"text": "Title of dissertation", "label": "thesis_title", "group_id": "thesis_title:d5cce0a40d2d", "source": "generated"}
+{"text": "Work history: Position end date", "label": "employment_end_date", "group_id": "employment_end_date:616411f4972b", "source": "generated"}
+{"text": "Position end date", "label": "employment_end_date", "group_id": "employment_end_date:616411f4972b", "source": "generated"}
+{"text": "Employment — Position end date", "label": "employment_end_date", "group_id": "employment_end_date:616411f4972b", "source": "generated"}
+{"text": "Greenhouse application: Position end date", "label": "employment_end_date", "group_id": "employment_end_date:616411f4972b", "source": "generated"}
+{"text": "Work history: Job end date", "label": "employment_end_date", "group_id": "employment_end_date:deb773a62dde", "source": "generated"}
+{"text": "Job end date", "label": "employment_end_date", "group_id": "employment_end_date:deb773a62dde", "source": "generated"}
+{"text": "Employment — Job end date", "label": "employment_end_date", "group_id": "employment_end_date:deb773a62dde", "source": "generated"}
+{"text": "Workday: Job end date", "label": "employment_end_date", "group_id": "employment_end_date:deb773a62dde", "source": "generated"}
+{"text": "Work history: End month/year", "label": "employment_end_date", "group_id": "employment_end_date:3a3f22eeebb8", "source": "generated"}
+{"text": "Employment — End month/year", "label": "employment_end_date", "group_id": "employment_end_date:3a3f22eeebb8", "source": "generated"}
+{"text": "End month/year", "label": "employment_end_date", "group_id": "employment_end_date:3a3f22eeebb8", "source": "generated"}
+{"text": "Why you?", "label": "why_should_we_hire_you", "group_id": "why_should_we_hire_you:489715fd93b2", "source": "generated"}
+{"text": "Why are you the right person?", "label": "why_should_we_hire_you", "group_id": "why_should_we_hire_you:f9901824fb6f", "source": "generated"}
+{"text": "Workday: Why should the team hire you?", "label": "why_should_we_hire_you", "group_id": "why_should_we_hire_you:04f0f6af23bf", "source": "generated"}
+{"text": "Why should the team hire you?", "label": "why_should_we_hire_you", "group_id": "why_should_we_hire_you:04f0f6af23bf", "source": "generated"}
+{"text": "Industry dropdown", "label": "industry", "group_id": "industry:0a652f14d8a9", "source": "generated"}
+{"text": "Select industry", "label": "industry", "group_id": "industry:8ff556a9fda7", "source": "generated"}
+{"text": "Your industry", "label": "industry", "group_id": "industry:4718073d09a2", "source": "generated"}
+{"text": "Workday: Last name of the applicant", "label": "last_name", "group_id": "last_name:b0353c247073", "source": "generated"}
+{"text": "Legal name: Last name of the applicant", "label": "last_name", "group_id": "last_name:b0353c247073", "source": "generated"}
+{"text": "Last name of the applicant", "label": "last_name", "group_id": "last_name:b0353c247073", "source": "generated"}
+{"text": "Contact information: Last name of the applicant", "label": "last_name", "group_id": "last_name:b0353c247073", "source": "generated"}
+{"text": "Personal details — Last name of the applicant", "label": "last_name", "group_id": "last_name:b0353c247073", "source": "generated"}
+{"text": "Personal details — Surname as on passport", "label": "last_name", "group_id": "last_name:39b937524c4a", "source": "generated"}
+{"text": "Contact information: Surname as on passport", "label": "last_name", "group_id": "last_name:39b937524c4a", "source": "generated"}
+{"text": "Legal name: Surname as on passport", "label": "last_name", "group_id": "last_name:39b937524c4a", "source": "generated"}
+{"text": "Surname as on passport", "label": "last_name", "group_id": "last_name:39b937524c4a", "source": "generated"}
+{"text": "Personal details — Your family name", "label": "last_name", "group_id": "last_name:480207c4f58e", "source": "generated"}
+{"text": "Legal name: Your family name", "label": "last_name", "group_id": "last_name:480207c4f58e", "source": "generated"}
+{"text": "Contact information: Your family name", "label": "last_name", "group_id": "last_name:480207c4f58e", "source": "generated"}
+{"text": "Your family name", "label": "last_name", "group_id": "last_name:480207c4f58e", "source": "generated"}
+{"text": "Latin honors", "label": "honors", "group_id": "honors:4e5768d6e1e7", "source": "generated"}
+{"text": "Lever form field — Latin honors", "label": "honors", "group_id": "honors:4e5768d6e1e7", "source": "generated"}
+{"text": "Degree classification honors", "label": "honors", "group_id": "honors:f9edf4d00514", "source": "generated"}
+{"text": "Honors details", "label": "honors", "group_id": "honors:2c26bb588b15", "source": "generated"}
+{"text": "Worked here before?", "label": "previously_employed_here", "group_id": "previously_employed_here:1e379da9c3a7", "source": "generated"}
+{"text": "Have you been employed by us previously?", "label": "previously_employed_here", "group_id": "previously_employed_here:57c32205f3ee", "source": "generated"}
+{"text": "Former staff member?", "label": "previously_employed_here", "group_id": "previously_employed_here:7ccf5cb0733b", "source": "generated"}
+{"text": "Education — Study concentration", "label": "specialization", "group_id": "specialization:663d7117127c", "source": "generated"}
+{"text": "Academic history: Study concentration", "label": "specialization", "group_id": "specialization:663d7117127c", "source": "generated"}
+{"text": "Study concentration", "label": "specialization", "group_id": "specialization:663d7117127c", "source": "generated"}
+{"text": "Education — Academic major", "label": "specialization", "group_id": "specialization:442582adda5d", "source": "generated"}
+{"text": "Academic history: Academic major", "label": "specialization", "group_id": "specialization:442582adda5d", "source": "generated"}
+{"text": "Academic major", "label": "specialization", "group_id": "specialization:442582adda5d", "source": "generated"}
+{"text": "Education — Field of study", "label": "specialization", "group_id": "specialization:7ec68cf2c7c8", "source": "generated"}
+{"text": "Field of study", "label": "specialization", "group_id": "specialization:7ec68cf2c7c8", "source": "generated"}
+{"text": "Academic history: Field of study", "label": "specialization", "group_id": "specialization:7ec68cf2c7c8", "source": "generated"}
+{"text": "Application question: Field of study", "label": "specialization", "group_id": "specialization:7ec68cf2c7c8", "source": "generated"}
+{"text": "Work travel", "label": "travel_willingness", "group_id": "travel_willingness:fb5612bd0ae2", "source": "generated"}
+{"text": "Please complete: Percentage of travel acceptable", "label": "travel_willingness", "group_id": "travel_willingness:870e8b5c5c0b", "source": "generated"}
+{"text": "Percentage of travel acceptable", "label": "travel_willingness", "group_id": "travel_willingness:870e8b5c5c0b", "source": "generated"}
+{"text": "Travel requirement", "label": "travel_willingness", "group_id": "travel_willingness:b645280519e8", "source": "generated"}
+{"text": "Required field: Travel requirement", "label": "travel_willingness", "group_id": "travel_willingness:b645280519e8", "source": "generated"}
+{"text": "prefered name", "label": "preferred_name", "group_id": "preferred_name:35ef6890ab8b", "source": "generated"}
+{"text": "Ashby question: Preferred name optional", "label": "preferred_name", "group_id": "preferred_name:35ef6890ab8b", "source": "generated"}
+{"text": "Preferred name", "label": "preferred_name", "group_id": "preferred_name:35ef6890ab8b", "source": "generated"}
+{"text": "Preferred name if different from legal name", "label": "preferred_name", "group_id": "preferred_name:2570aaf0a658", "source": "generated"}
+{"text": "Application question: Preferred name if different from legal name", "label": "preferred_name", "group_id": "preferred_name:2570aaf0a658", "source": "generated"}
+{"text": "prefered name if different from legal name", "label": "preferred_name", "group_id": "preferred_name:2570aaf0a658", "source": "generated"}
+{"text": "how do you prefer to be adressed?", "label": "preferred_name", "group_id": "preferred_name:ea3960d6db05", "source": "generated"}
+{"text": "How do you prefer to be addressed?", "label": "preferred_name", "group_id": "preferred_name:ea3960d6db05", "source": "generated"}
+{"text": "tell us about experiance for this role", "label": "relevant_experience_description", "group_id": "relevant_experience_description:0c2d026a8e75", "source": "generated"}
+{"text": "Tell us about experience for this role", "label": "relevant_experience_description", "group_id": "relevant_experience_description:0c2d026a8e75", "source": "generated"}
+{"text": "Greenhouse application: Tell us about experience for this role", "label": "relevant_experience_description", "group_id": "relevant_experience_description:0c2d026a8e75", "source": "generated"}
+{"text": "Relevant background", "label": "relevant_experience_description", "group_id": "relevant_experience_description:96835ff00ba1", "source": "generated"}
+{"text": "Please describe your related background", "label": "relevant_experience_description", "group_id": "relevant_experience_description:47c72723d8b2", "source": "generated"}
+{"text": "Aggregate work experience", "label": "total_work_experience", "group_id": "total_work_experience:eb44f88a6899", "source": "generated"}
+{"text": "aggregate work experiance", "label": "total_work_experience", "group_id": "total_work_experience:eb44f88a6899", "source": "generated"}
+{"text": "Total career experience", "label": "total_work_experience", "group_id": "total_work_experience:c48e79374e42", "source": "generated"}
+{"text": "total career experiance", "label": "total_work_experience", "group_id": "total_work_experience:c48e79374e42", "source": "generated"}
+{"text": "How many years have you been employed?", "label": "total_work_experience", "group_id": "total_work_experience:96226e26349f", "source": "generated"}
+{"text": "Cumulative work experience", "label": "total_work_experience", "group_id": "total_work_experience:4759e5be2a82", "source": "generated"}
+{"text": "cumulative work experiance", "label": "total_work_experience", "group_id": "total_work_experience:4759e5be2a82", "source": "generated"}
+{"text": "Ashby question: Cumulative work experience", "label": "total_work_experience", "group_id": "total_work_experience:4759e5be2a82", "source": "generated"}
+{"text": "Duties and accomplishments", "label": "employment_responsibilities", "group_id": "employment_responsibilities:a46746f3b1dd", "source": "generated"}
+{"text": "What were your responsibilities?", "label": "employment_responsibilities", "group_id": "employment_responsibilities:37c0b723fe34", "source": "generated"}
+{"text": "Ashby question: Key duties", "label": "employment_responsibilities", "group_id": "employment_responsibilities:cabb946c4626", "source": "generated"}
+{"text": "Key duties", "label": "employment_responsibilities", "group_id": "employment_responsibilities:cabb946c4626", "source": "generated"}
+{"text": "Country of academic institution", "label": "education_country", "group_id": "education_country:44cd0a42ee72", "source": "generated"}
+{"text": "Please complete: Country of academic institution", "label": "education_country", "group_id": "education_country:44cd0a42ee72", "source": "generated"}
+{"text": "Country where degree was earned", "label": "education_country", "group_id": "education_country:e6185a9bf24b", "source": "generated"}
+{"text": "Workday: Education institution country", "label": "education_country", "group_id": "education_country:c16dad55dd35", "source": "generated"}
+{"text": "Education institution country", "label": "education_country", "group_id": "education_country:c16dad55dd35", "source": "generated"}
+{"text": "Is this your current job?", "label": "currently_employed", "group_id": "currently_employed:196443553897", "source": "generated"}
+{"text": "Present employment status", "label": "currently_employed", "group_id": "currently_employed:fc381d978bfe", "source": "generated"}
+{"text": "Please complete: Do you currently have a job?", "label": "currently_employed", "group_id": "currently_employed:953faea2600f", "source": "generated"}
+{"text": "Do you currently have a job?", "label": "currently_employed", "group_id": "currently_employed:953faea2600f", "source": "generated"}
+{"text": "Workday: Second given name", "label": "middle_name", "group_id": "middle_name:786dab90d5c6", "source": "generated"}
+{"text": "Second given name", "label": "middle_name", "group_id": "middle_name:786dab90d5c6", "source": "generated"}
+{"text": "Additional given name", "label": "middle_name", "group_id": "middle_name:bf037b6e2212", "source": "generated"}
+{"text": "Application question: Middle", "label": "middle_name", "group_id": "middle_name:a6167d3f0318", "source": "generated"}
+{"text": "Middle", "label": "middle_name", "group_id": "middle_name:a6167d3f0318", "source": "generated"}
+{"text": "Workday: Graduation month", "label": "graduation_month", "group_id": "graduation_month:fce24e94ebb7", "source": "generated"}
+{"text": "Graduation month", "label": "graduation_month", "group_id": "graduation_month:fce24e94ebb7", "source": "generated"}
+{"text": "Graduation month if applicable", "label": "graduation_month", "group_id": "graduation_month:628dbc5efe4c", "source": "generated"}
+{"text": "Month graduated or expected", "label": "graduation_month", "group_id": "graduation_month:6438b5dae835", "source": "generated"}
+{"text": "Education section: Institution university", "label": "university", "group_id": "university:5924afe12733", "source": "generated"}
+{"text": "Education — Institution university", "label": "university", "group_id": "university:5924afe12733", "source": "generated"}
+{"text": "Institution university", "label": "university", "group_id": "university:5924afe12733", "source": "generated"}
+{"text": "Academic history: Institution university", "label": "university", "group_id": "university:5924afe12733", "source": "generated"}
+{"text": "Academic history: Please enter university name", "label": "university", "group_id": "university:76177ba9ecd5", "source": "generated"}
+{"text": "Education section: Please enter university name", "label": "university", "group_id": "university:76177ba9ecd5", "source": "generated"}
+{"text": "Education — Please enter university name", "label": "university", "group_id": "university:76177ba9ecd5", "source": "generated"}
+{"text": "Please enter university name", "label": "university", "group_id": "university:76177ba9ecd5", "source": "generated"}
+{"text": "Education — Higher education university", "label": "university", "group_id": "university:fd856d9ccd58", "source": "generated"}
+{"text": "Education section: Higher education university", "label": "university", "group_id": "university:fd856d9ccd58", "source": "generated"}
+{"text": "Higher education university", "label": "university", "group_id": "university:fd856d9ccd58", "source": "generated"}
+{"text": "Academic history: Higher education university", "label": "university", "group_id": "university:fd856d9ccd58", "source": "generated"}
+{"text": "Hybrid work preference", "label": "remote_work_preference", "group_id": "remote_work_preference:19f1fa95fe34", "source": "generated"}
+{"text": "Do you want to work remotely?", "label": "remote_work_preference", "group_id": "remote_work_preference:74470021e9a5", "source": "generated"}
+{"text": "Please complete: Are you comfortable working remotely?", "label": "remote_work_preference", "group_id": "remote_work_preference:15311f5bfc3d", "source": "generated"}
+{"text": "Are you comfortable working remotely?", "label": "remote_work_preference", "group_id": "remote_work_preference:15311f5bfc3d", "source": "generated"}
+{"text": "When could you join?", "label": "available_start_date", "group_id": "available_start_date:dc0fd25742f3", "source": "generated"}
+{"text": "Workday: When could you join?", "label": "available_start_date", "group_id": "available_start_date:dc0fd25742f3", "source": "generated"}
+{"text": "Please complete: Possible start date", "label": "available_start_date", "group_id": "available_start_date:bb64bbe4db29", "source": "generated"}
+{"text": "Possible start date", "label": "available_start_date", "group_id": "available_start_date:bb64bbe4db29", "source": "generated"}
+{"text": "Earliest available date", "label": "available_start_date", "group_id": "available_start_date:a0bf4d3d18b2", "source": "generated"}
+{"text": "Workday: Earliest available date", "label": "available_start_date", "group_id": "available_start_date:a0bf4d3d18b2", "source": "generated"}
+{"text": "your git hub", "label": "github_url", "group_id": "github_url:48b46f803c8c", "source": "generated"}
+{"text": "Your GitHub", "label": "github_url", "group_id": "github_url:48b46f803c8c", "source": "generated"}
+{"text": "please share git hub", "label": "github_url", "group_id": "github_url:53a70021cd72", "source": "generated"}
+{"text": "Please share GitHub", "label": "github_url", "group_id": "github_url:53a70021cd72", "source": "generated"}
+{"text": "Your GitHub profile URL", "label": "github_url", "group_id": "github_url:030751c42b2a", "source": "generated"}
+{"text": "your git hub profile url", "label": "github_url", "group_id": "github_url:030751c42b2a", "source": "generated"}
+{"text": "List leadership roles", "label": "leadership_experience", "group_id": "leadership_experience:e10d78eceb81", "source": "generated"}
+{"text": "please provide leadership experiance", "label": "leadership_experience", "group_id": "leadership_experience:2c36388484b7", "source": "generated"}
+{"text": "Ashby question: Please provide leadership experience", "label": "leadership_experience", "group_id": "leadership_experience:2c36388484b7", "source": "generated"}
+{"text": "Please provide leadership experience", "label": "leadership_experience", "group_id": "leadership_experience:2c36388484b7", "source": "generated"}
+{"text": "Leadership experience description", "label": "leadership_experience", "group_id": "leadership_experience:e1f6885ed740", "source": "generated"}
+{"text": "leadership experiance description", "label": "leadership_experience", "group_id": "leadership_experience:e1f6885ed740", "source": "generated"}
+{"text": "Ashby question: Notice period required", "label": "notice_period", "group_id": "notice_period:9ff206314675", "source": "generated"}
+{"text": "Notice period", "label": "notice_period", "group_id": "notice_period:9ff206314675", "source": "generated"}
+{"text": "How much notice do you need to give?", "label": "notice_period", "group_id": "notice_period:ce47d5ea777f", "source": "generated"}
+{"text": "What is your notice period?", "label": "notice_period", "group_id": "notice_period:a6c488878b19", "source": "generated"}
+{"text": "Citizenship", "label": "citizenship_status", "group_id": "citizenship_status:9d3a7c2ab758", "source": "generated"}
+{"text": "Greenhouse application: Citizenship", "label": "citizenship_status", "group_id": "citizenship_status:9d3a7c2ab758", "source": "generated"}
+{"text": "Country you are a citizen of", "label": "citizenship_status", "group_id": "citizenship_status:2c3e62df1bcb", "source": "generated"}
+{"text": "Are you a citizen?", "label": "citizenship_status", "group_id": "citizenship_status:c1bf3d27519b", "source": "generated"}
+{"text": "Location preference", "label": "preferred_location", "group_id": "preferred_location:f1b5968164e8", "source": "generated"}
+{"text": "Application question: Location preference", "label": "preferred_location", "group_id": "preferred_location:f1b5968164e8", "source": "generated"}
+{"text": "Please select preferred location", "label": "preferred_location", "group_id": "preferred_location:2174f532b5ac", "source": "generated"}
+{"text": "Lever form field — Please select preferred location", "label": "preferred_location", "group_id": "preferred_location:2174f532b5ac", "source": "generated"}
+{"text": "please select prefered location", "label": "preferred_location", "group_id": "preferred_location:2174f532b5ac", "source": "generated"}
+{"text": "Work location preference", "label": "preferred_location", "group_id": "preferred_location:b5d91a3a1f47", "source": "generated"}
+{"text": "Workday: Expected salary", "label": "expected_salary", "group_id": "expected_salary:2a92ac3e0475", "source": "generated"}
+{"text": "Expected salary", "label": "expected_salary", "group_id": "expected_salary:2a92ac3e0475", "source": "generated"}
+{"text": "Please share expected salary", "label": "expected_salary", "group_id": "expected_salary:a55720940884", "source": "generated"}
+{"text": "Application question: Please share expected salary", "label": "expected_salary", "group_id": "expected_salary:a55720940884", "source": "generated"}
+{"text": "Salary requirement", "label": "expected_salary", "group_id": "expected_salary:ddec2f29a980", "source": "generated"}
+{"text": "Next of kin name", "label": "emergency_contact_name", "group_id": "emergency_contact_name:38bf6aa4bfcc", "source": "generated"}
+{"text": "Lever form field — Emergency name", "label": "emergency_contact_name", "group_id": "emergency_contact_name:842f9c704133", "source": "generated"}
+{"text": "Emergency name", "label": "emergency_contact_name", "group_id": "emergency_contact_name:842f9c704133", "source": "generated"}
+{"text": "Emergency nominee name", "label": "emergency_contact_name", "group_id": "emergency_contact_name:6a61a9ceb5b0", "source": "generated"}
+{"text": "Employment — Former company", "label": "previous_company", "group_id": "previous_company:346872148af8", "source": "generated"}
+{"text": "Former company", "label": "previous_company", "group_id": "previous_company:346872148af8", "source": "generated"}
+{"text": "Work history: Former company", "label": "previous_company", "group_id": "previous_company:346872148af8", "source": "generated"}
+{"text": "Work history: Past employer", "label": "previous_company", "group_id": "previous_company:afbf5611750a", "source": "generated"}
+{"text": "Employment — Past employer", "label": "previous_company", "group_id": "previous_company:afbf5611750a", "source": "generated"}
+{"text": "Past employer", "label": "previous_company", "group_id": "previous_company:afbf5611750a", "source": "generated"}
+{"text": "Ashby question: Past employer", "label": "previous_company", "group_id": "previous_company:afbf5611750a", "source": "generated"}
+{"text": "Work history: Earlier employer", "label": "previous_company", "group_id": "previous_company:67085955ee7f", "source": "generated"}
+{"text": "Earlier employer", "label": "previous_company", "group_id": "previous_company:67085955ee7f", "source": "generated"}
+{"text": "Employment — Earlier employer", "label": "previous_company", "group_id": "previous_company:67085955ee7f", "source": "generated"}
+{"text": "IANA timezone", "label": "timezone", "group_id": "timezone:59af8bd71807", "source": "generated"}
+{"text": "Please complete: Please select timezone", "label": "timezone", "group_id": "timezone:746237c61d2e", "source": "generated"}
+{"text": "Please select timezone", "label": "timezone", "group_id": "timezone:746237c61d2e", "source": "generated"}
+{"text": "Ashby question: Please provide timezone", "label": "timezone", "group_id": "timezone:d615a5a79967", "source": "generated"}
+{"text": "Please provide timezone", "label": "timezone", "group_id": "timezone:d615a5a79967", "source": "generated"}
+{"text": "Overtime availability", "label": "overtime_willingness", "group_id": "overtime_willingness:219f9a162e68", "source": "generated"}
+{"text": "Workday: Overtime availability", "label": "overtime_willingness", "group_id": "overtime_willingness:219f9a162e68", "source": "generated"}
+{"text": "Willing to work extra hours", "label": "overtime_willingness", "group_id": "overtime_willingness:aabe92d32f79", "source": "generated"}
+{"text": "Please indicate overtime willingness", "label": "overtime_willingness", "group_id": "overtime_willingness:099c8ced5403", "source": "generated"}
+{"text": "Your current city", "label": "city", "group_id": "city:66cb174e3595", "source": "generated"}
+{"text": "Ashby question: Municipality", "label": "city", "group_id": "city:cac73604bcf4", "source": "generated"}
+{"text": "Municipality", "label": "city", "group_id": "city:cac73604bcf4", "source": "generated"}
+{"text": "Town or city", "label": "city", "group_id": "city:04c3f90e77fa", "source": "generated"}
+{"text": "Personal site", "label": "personal_website", "group_id": "personal_website:3851bdd236fb", "source": "generated"}
+{"text": "Ashby question: Personal site", "label": "personal_website", "group_id": "personal_website:3851bdd236fb", "source": "generated"}
+{"text": "Applicant website", "label": "personal_website", "group_id": "personal_website:675926a072f5", "source": "generated"}
+{"text": "Greenhouse application: Applicant website", "label": "personal_website", "group_id": "personal_website:675926a072f5", "source": "generated"}
+{"text": "Homepage", "label": "personal_website", "group_id": "personal_website:3433b5985c0c", "source": "generated"}
+{"text": "Please paste your cover letter", "label": "cover_letter", "group_id": "cover_letter:180faf9ba147", "source": "generated"}
+{"text": "Please write a cover letter", "label": "cover_letter", "group_id": "cover_letter:bfbf3e4c098f", "source": "generated"}
+{"text": "Provide cover letter text", "label": "cover_letter", "group_id": "cover_letter:9e44616c48fe", "source": "generated"}
+{"text": "Workday: Provide cover letter text", "label": "cover_letter", "group_id": "cover_letter:9e44616c48fe", "source": "generated"}
+{"text": "Lever form field — Negotiable salary required", "label": "salary_negotiable", "group_id": "salary_negotiable:26717b4f38ed", "source": "generated"}
+{"text": "Negotiable salary", "label": "salary_negotiable", "group_id": "salary_negotiable:26717b4f38ed", "source": "generated"}
+{"text": "Required field: Negotiable salary", "label": "salary_negotiable", "group_id": "salary_negotiable:26717b4f38ed", "source": "generated"}
+{"text": "Is pay negotiable?", "label": "salary_negotiable", "group_id": "salary_negotiable:9d3e93cad2d3", "source": "generated"}
+{"text": "Application question: Salary expectations flexible?", "label": "salary_negotiable", "group_id": "salary_negotiable:4031700225da", "source": "generated"}
+{"text": "Salary expectations flexible?", "label": "salary_negotiable", "group_id": "salary_negotiable:4031700225da", "source": "generated"}
+{"text": "What is your expected hourly rate?", "label": "expected_hourly_rate", "group_id": "expected_hourly_rate:9f4e0310fc81", "source": "generated"}
+{"text": "Lever form field — What is your expected hourly rate?", "label": "expected_hourly_rate", "group_id": "expected_hourly_rate:9f4e0310fc81", "source": "generated"}
+{"text": "Required field: Expected pay per hour", "label": "expected_hourly_rate", "group_id": "expected_hourly_rate:d6bc7390a415", "source": "generated"}
+{"text": "Expected pay per hour", "label": "expected_hourly_rate", "group_id": "expected_hourly_rate:d6bc7390a415", "source": "generated"}
+{"text": "Rate expectation hourly", "label": "expected_hourly_rate", "group_id": "expected_hourly_rate:3fa508250d33", "source": "generated"}
+{"text": "Are you willing to relocate?", "label": "relocation_preference", "group_id": "relocation_preference:ebe50a9025b9", "source": "generated"}
+{"text": "Can you relocate?", "label": "relocation_preference", "group_id": "relocation_preference:61e5314f0610", "source": "generated"}
+{"text": "Willing to move for this job?", "label": "relocation_preference", "group_id": "relocation_preference:8569607fd096", "source": "generated"}
+{"text": "Prior role", "label": "previous_job_title", "group_id": "previous_job_title:a199bd2af6d2", "source": "generated"}
+{"text": "Previous occupation", "label": "previous_job_title", "group_id": "previous_job_title:8d42e18ec8a2", "source": "generated"}
+{"text": "Please complete: Former position", "label": "previous_job_title", "group_id": "previous_job_title:531ea1a0ff72", "source": "generated"}
+{"text": "Former position", "label": "previous_job_title", "group_id": "previous_job_title:531ea1a0ff72", "source": "generated"}
+{"text": "Required field: Please list awards", "label": "awards", "group_id": "awards:e7973f549458", "source": "generated"}
+{"text": "Please list awards", "label": "awards", "group_id": "awards:e7973f549458", "source": "generated"}
+{"text": "Please provide awards", "label": "awards", "group_id": "awards:0943c7c8b40b", "source": "generated"}
+{"text": "Awards and recognitions", "label": "awards", "group_id": "awards:65cc91995282", "source": "generated"}
+{"text": "Education section: Name of academic college", "label": "college", "group_id": "college:3fadbd84add5", "source": "generated"}
+{"text": "Name of academic college", "label": "college", "group_id": "college:3fadbd84add5", "source": "generated"}
+{"text": "Education — Name of academic college", "label": "college", "group_id": "college:3fadbd84add5", "source": "generated"}
+{"text": "Education section: School or college", "label": "college", "group_id": "college:21d66d1f90b8", "source": "generated"}
+{"text": "School or college", "label": "college", "group_id": "college:21d66d1f90b8", "source": "generated"}
+{"text": "Education — School or college", "label": "college", "group_id": "college:21d66d1f90b8", "source": "generated"}
+{"text": "Institution college", "label": "college", "group_id": "college:a19716ee712b", "source": "generated"}
+{"text": "Education — Institution college", "label": "college", "group_id": "college:a19716ee712b", "source": "generated"}
+{"text": "Education section: Institution college", "label": "college", "group_id": "college:a19716ee712b", "source": "generated"}
+{"text": "Need reasonable accommodation?", "label": "disability_accommodation", "group_id": "disability_accommodation:553ec3e0f676", "source": "generated"}
+{"text": "Do you require workplace adjustments?", "label": "disability_accommodation", "group_id": "disability_accommodation:f7244f64192a", "source": "generated"}
+{"text": "Need adjustments?", "label": "disability_accommodation", "group_id": "disability_accommodation:d9cc7863369c", "source": "generated"}
+{"text": "Racial/ethnic identification", "label": "ethnicity", "group_id": "ethnicity:a4f3885335ca", "source": "generated"}
+{"text": "Required field: Racial/ethnic identification", "label": "ethnicity", "group_id": "ethnicity:a4f3885335ca", "source": "generated"}
+{"text": "Ethnicity voluntary", "label": "ethnicity", "group_id": "ethnicity:bd18dd208f9d", "source": "generated"}
+{"text": "Race/Ethnicity", "label": "ethnicity", "group_id": "ethnicity:1f580abcfb1a", "source": "generated"}
+{"text": "Notable project", "label": "relevant_project_description", "group_id": "relevant_project_description:fbac69bcce5f", "source": "generated"}
+{"text": "Lever form field — Describe one relevant project", "label": "relevant_project_description", "group_id": "relevant_project_description:720f711c92cc", "source": "generated"}
+{"text": "Describe one relevant project", "label": "relevant_project_description", "group_id": "relevant_project_description:720f711c92cc", "source": "generated"}
+{"text": "Tell us about a project you worked on", "label": "relevant_project_description", "group_id": "relevant_project_description:94b15c3e70f8", "source": "generated"}
+{"text": "Line 2", "label": "address_line_2", "group_id": "address_line_2:fd75f516bbd9", "source": "generated"}
+{"text": "Address line two", "label": "address_line_2", "group_id": "address_line_2:9b4ddac69385", "source": "generated"}
+{"text": "adress line two", "label": "address_line_2", "group_id": "address_line_2:9b4ddac69385", "source": "generated"}
+{"text": "Unit / Apt", "label": "address_line_2", "group_id": "address_line_2:051cea1669bd", "source": "generated"}
+{"text": "Do you have a disability? Voluntary", "label": "disability_status", "group_id": "disability_status:0a475d55fb22", "source": "generated"}
+{"text": "Voluntary disability self-identification", "label": "disability_status", "group_id": "disability_status:5f220ded49df", "source": "generated"}
+{"text": "Ashby question: Voluntary disability self-identification", "label": "disability_status", "group_id": "disability_status:5f220ded49df", "source": "generated"}
+{"text": "Do you identify as having a disability?", "label": "disability_status", "group_id": "disability_status:a0a0d949e369", "source": "generated"}
+{"text": "Academic publications", "label": "publications", "group_id": "publications:b54f68c9e035", "source": "generated"}
+{"text": "Publications and papers", "label": "publications", "group_id": "publications:db4e19ac1abd", "source": "generated"}
+{"text": "Please provide publications", "label": "publications", "group_id": "publications:aaab6e9137f4", "source": "generated"}
+{"text": "manager experiance years", "label": "management_experience_years", "group_id": "management_experience_years:3fb2d7ab7054", "source": "generated"}
+{"text": "Manager experience years", "label": "management_experience_years", "group_id": "management_experience_years:3fb2d7ab7054", "source": "generated"}
+{"text": "People management experience years", "label": "management_experience_years", "group_id": "management_experience_years:9db3c957deb5", "source": "generated"}
+{"text": "people management experiance years", "label": "management_experience_years", "group_id": "management_experience_years:9db3c957deb5", "source": "generated"}
+{"text": "Required field: People management experience years", "label": "management_experience_years", "group_id": "management_experience_years:9db3c957deb5", "source": "generated"}
+{"text": "Leadership management years", "label": "management_experience_years", "group_id": "management_experience_years:1c325eb77dea", "source": "generated"}
+{"text": "Reference list", "label": "references", "group_id": "references:09e7da38ad22", "source": "generated"}
+{"text": "Employment references", "label": "references", "group_id": "references:6cadc7fcfe5d", "source": "generated"}
+{"text": "Character references", "label": "references", "group_id": "references:aeb196b14d98", "source": "generated"}
+{"text": "Team size", "label": "team_size_managed", "group_id": "team_size_managed:0cddbd22a919", "source": "generated"}
+{"text": "Greenhouse application: Managed team size", "label": "team_size_managed", "group_id": "team_size_managed:c1f6eb5bbfc8", "source": "generated"}
+{"text": "Managed team size", "label": "team_size_managed", "group_id": "team_size_managed:c1f6eb5bbfc8", "source": "generated"}
+{"text": "Reports managed", "label": "team_size_managed", "group_id": "team_size_managed:388a939d63da", "source": "generated"}
+{"text": "Years of experience relevant to this position", "label": "relevant_work_experience", "group_id": "relevant_work_experience:065381ce6ef0", "source": "generated"}
+{"text": "years of experiance relevant to this position", "label": "relevant_work_experience", "group_id": "relevant_work_experience:065381ce6ef0", "source": "generated"}
+{"text": "experiance matching this role", "label": "relevant_work_experience", "group_id": "relevant_work_experience:9708e449ee16", "source": "generated"}
+{"text": "Application question: Experience matching this role", "label": "relevant_work_experience", "group_id": "relevant_work_experience:9708e449ee16", "source": "generated"}
+{"text": "Experience matching this role", "label": "relevant_work_experience", "group_id": "relevant_work_experience:9708e449ee16", "source": "generated"}
+{"text": "years of experiance in this field", "label": "relevant_work_experience", "group_id": "relevant_work_experience:628422e13713", "source": "generated"}
+{"text": "Please complete: Years of experience in this field", "label": "relevant_work_experience", "group_id": "relevant_work_experience:628422e13713", "source": "generated"}
+{"text": "Years of experience in this field", "label": "relevant_work_experience", "group_id": "relevant_work_experience:628422e13713", "source": "generated"}
+{"text": "Workday: Do you have family working here?", "label": "relatives_employed_here", "group_id": "relatives_employed_here:245a861aacfe", "source": "generated"}
+{"text": "Do you have family working here?", "label": "relatives_employed_here", "group_id": "relatives_employed_here:245a861aacfe", "source": "generated"}
+{"text": "Relatives at the company", "label": "relatives_employed_here", "group_id": "relatives_employed_here:bc7628bfc192", "source": "generated"}
+{"text": "Application question: Relatives at the company", "label": "relatives_employed_here", "group_id": "relatives_employed_here:bc7628bfc192", "source": "generated"}
+{"text": "Ashby question: Family working at this company", "label": "relatives_employed_here", "group_id": "relatives_employed_here:5e289b38774a", "source": "generated"}
+{"text": "Family working at this company", "label": "relatives_employed_here", "group_id": "relatives_employed_here:5e289b38774a", "source": "generated"}
+{"text": "Attach resume", "label": "resume_upload", "group_id": "resume_upload:d2e6bee5f64e", "source": "generated"}
+{"text": "attach résumé", "label": "resume_upload", "group_id": "resume_upload:d2e6bee5f64e", "source": "generated"}
+{"text": "Upload resume/CV", "label": "resume_upload", "group_id": "resume_upload:9282d13bcade", "source": "generated"}
+{"text": "Application question: Upload resume/CV", "label": "resume_upload", "group_id": "resume_upload:9282d13bcade", "source": "generated"}
+{"text": "upload résumé/cv", "label": "resume_upload", "group_id": "resume_upload:9282d13bcade", "source": "generated"}
+{"text": "Please upload CV", "label": "resume_upload", "group_id": "resume_upload:428b29f882c5", "source": "generated"}
+{"text": "Do you have any convictions?", "label": "criminal_record_disclosure", "group_id": "criminal_record_disclosure:b0378da1016f", "source": "generated"}
+{"text": "Conviction yes or no", "label": "criminal_record_disclosure", "group_id": "criminal_record_disclosure:7ef5b512ee55", "source": "generated"}
+{"text": "Do you have a criminal record?", "label": "criminal_record_disclosure", "group_id": "criminal_record_disclosure:4f94df1f347e", "source": "generated"}
+{"text": "Please complete: Do you have a criminal record?", "label": "criminal_record_disclosure", "group_id": "criminal_record_disclosure:4f94df1f347e", "source": "generated"}
+{"text": "Legal nationality", "label": "nationality", "group_id": "nationality:0ed92a8c30ba", "source": "generated"}
+{"text": "Lever form field — Country of nationality", "label": "nationality", "group_id": "nationality:86c8da55e245", "source": "generated"}
+{"text": "Country of nationality", "label": "nationality", "group_id": "nationality:86c8da55e245", "source": "generated"}
+{"text": "What nationality do you hold?", "label": "nationality", "group_id": "nationality:270a7e0160c1", "source": "generated"}
+{"text": "Language proficiency", "label": "languages_spoken", "group_id": "languages_spoken:28d48c24ed48", "source": "generated"}
+{"text": "Known languages", "label": "languages_spoken", "group_id": "languages_spoken:7e624df80d55", "source": "generated"}
+{"text": "Communication languages", "label": "languages_spoken", "group_id": "languages_spoken:d728af8b6304", "source": "generated"}
+{"text": "Career goals", "label": "career_goals", "group_id": "career_goals:22f085dbbea2", "source": "generated"}
+{"text": "Please complete: Career goals", "label": "career_goals", "group_id": "career_goals:22f085dbbea2", "source": "generated"}
+{"text": "Professional goals", "label": "career_goals", "group_id": "career_goals:8b9274303adc", "source": "generated"}
+{"text": "Please outline your career objectives", "label": "career_goals", "group_id": "career_goals:01b2ed437013", "source": "generated"}
+{"text": "Pronouns for communication", "label": "pronouns", "group_id": "pronouns:ce2543c44e4e", "source": "generated"}
+{"text": "Please complete: Pronouns for communication", "label": "pronouns", "group_id": "pronouns:ce2543c44e4e", "source": "generated"}
+{"text": "Greenhouse application: Pronouns if comfortable", "label": "pronouns", "group_id": "pronouns:89e374a23fb4", "source": "generated"}
+{"text": "Pronouns if comfortable", "label": "pronouns", "group_id": "pronouns:89e374a23fb4", "source": "generated"}
+{"text": "Select pronouns", "label": "pronouns", "group_id": "pronouns:35e5bb407545", "source": "generated"}
+{"text": "Required field: Select pronouns", "label": "pronouns", "group_id": "pronouns:35e5bb407545", "source": "generated"}
+{"text": "Name", "label": "full_name", "group_id": "full_name:b915eb5d2e1e", "source": "generated"}
+{"text": "Legal full name", "label": "full_name", "group_id": "full_name:ffeece3347e3", "source": "generated"}
+{"text": "Type your complete name", "label": "full_name", "group_id": "full_name:10bda56d4183", "source": "generated"}
+{"text": "Career summary", "label": "professional_summary", "group_id": "professional_summary:77e799df2aab", "source": "generated"}
+{"text": "Summary of qualifications", "label": "professional_summary", "group_id": "professional_summary:c852916c722c", "source": "generated"}
+{"text": "summary of qualificatons", "label": "professional_summary", "group_id": "professional_summary:c852916c722c", "source": "generated"}
+{"text": "About the candidate", "label": "professional_summary", "group_id": "professional_summary:1527fcdbae3b", "source": "generated"}
+{"text": "Greenhouse application: About the candidate", "label": "professional_summary", "group_id": "professional_summary:1527fcdbae3b", "source": "generated"}
+{"text": "Are you legally authorized to work in the country of employment?", "label": "legally_authorized_to_work", "group_id": "legally_authorized_to_work:c1ed4d5f46d1", "source": "generated"}
+{"text": "Please complete: Are you legally authorized to work in the country of employment?", "label": "legally_authorized_to_work", "group_id": "legally_authorized_to_work:c1ed4d5f46d1", "source": "generated"}
+{"text": "Required field: Legal authorization required", "label": "legally_authorized_to_work", "group_id": "legally_authorized_to_work:e4d3e37f780d", "source": "generated"}
+{"text": "Legal authorization required", "label": "legally_authorized_to_work", "group_id": "legally_authorized_to_work:e4d3e37f780d", "source": "generated"}
+{"text": "legal authorisation required", "label": "legally_authorized_to_work", "group_id": "legally_authorized_to_work:e4d3e37f780d", "source": "generated"}
+{"text": "do you possess legal authorisation to work?", "label": "legally_authorized_to_work", "group_id": "legally_authorized_to_work:40af9aa2c1d9", "source": "generated"}
+{"text": "Do you possess legal authorization to work?", "label": "legally_authorized_to_work", "group_id": "legally_authorized_to_work:40af9aa2c1d9", "source": "generated"}
+{"text": "is visa sponser ship needed at present?", "label": "require_sponsorship_now", "group_id": "require_sponsorship_now:1b383b9346e4", "source": "generated"}
+{"text": "Is visa sponsorship needed at present?", "label": "require_sponsorship_now", "group_id": "require_sponsorship_now:1b383b9346e4", "source": "generated"}
+{"text": "Application question: Is visa sponsorship needed at present?", "label": "require_sponsorship_now", "group_id": "require_sponsorship_now:1b383b9346e4", "source": "generated"}
+{"text": "Do you presently need visa sponsorship?", "label": "require_sponsorship_now", "group_id": "require_sponsorship_now:659f4ce9df25", "source": "generated"}
+{"text": "do you presently need visa sponser ship?", "label": "require_sponsorship_now", "group_id": "require_sponsorship_now:659f4ce9df25", "source": "generated"}
+{"text": "presently require sponser ship?", "label": "require_sponsorship_now", "group_id": "require_sponsorship_now:bef96fc863bb", "source": "generated"}
+{"text": "Presently require sponsorship?", "label": "require_sponsorship_now", "group_id": "require_sponsorship_now:bef96fc863bb", "source": "generated"}
+{"text": "Please complete: Employee referral", "label": "referral_name", "group_id": "referral_name:769603f60434", "source": "generated"}
+{"text": "Employee referral", "label": "referral_name", "group_id": "referral_name:769603f60434", "source": "generated"}
+{"text": "Employee referral name", "label": "referral_name", "group_id": "referral_name:074243fa8c1e", "source": "generated"}
+{"text": "Employee who referred you", "label": "referral_name", "group_id": "referral_name:d93364a95b67", "source": "generated"}
+{"text": "Provided equipment needs", "label": "equipment_needs", "group_id": "equipment_needs:1274ce3f93ca", "source": "generated"}
+{"text": "Ashby question: Do you require equipment to work?", "label": "equipment_needs", "group_id": "equipment_needs:d0ea1c2fb50d", "source": "generated"}
+{"text": "Do you require equipment to work?", "label": "equipment_needs", "group_id": "equipment_needs:d0ea1c2fb50d", "source": "generated"}
+{"text": "Do you need a computer provided?", "label": "equipment_needs", "group_id": "equipment_needs:bf6ee7c67727", "source": "generated"}
+{"text": "Workday: Which programming languages do you know?", "label": "programming_languages", "group_id": "programming_languages:3cd0ae516452", "source": "generated"}
+{"text": "Which programming languages do you know?", "label": "programming_languages", "group_id": "programming_languages:3cd0ae516452", "source": "generated"}
+{"text": "Your programming languages", "label": "programming_languages", "group_id": "programming_languages:4f1923d656fe", "source": "generated"}
+{"text": "Ashby question: Your programming languages", "label": "programming_languages", "group_id": "programming_languages:4f1923d656fe", "source": "generated"}
+{"text": "Coding languages", "label": "programming_languages", "group_id": "programming_languages:ff02ab1b6008", "source": "generated"}
+{"text": "Application question: Salary currently drawn", "label": "current_salary", "group_id": "current_salary:473dc6d4a5a4", "source": "generated"}
+{"text": "Salary currently drawn", "label": "current_salary", "group_id": "current_salary:473dc6d4a5a4", "source": "generated"}
+{"text": "Current CTC", "label": "current_salary", "group_id": "current_salary:535489fd7987", "source": "generated"}
+{"text": "Present annual salary", "label": "current_salary", "group_id": "current_salary:6de1167e02db", "source": "generated"}
+{"text": "Lever form field — Dial code", "label": "phone_country_code", "group_id": "phone_country_code:35ef9a6a15a3", "source": "generated"}
+{"text": "Dial code", "label": "phone_country_code", "group_id": "phone_country_code:35ef9a6a15a3", "source": "generated"}
+{"text": "Lever form field — Dialing code", "label": "phone_country_code", "group_id": "phone_country_code:44fb9d98d89a", "source": "generated"}
+{"text": "Dialing code", "label": "phone_country_code", "group_id": "phone_country_code:44fb9d98d89a", "source": "generated"}
+{"text": "Select dialing country", "label": "phone_country_code", "group_id": "phone_country_code:1dce2e856fd1", "source": "generated"}
+{"text": "Can you match our working hours?", "label": "work_hours_overlap", "group_id": "work_hours_overlap:f5ef9b596be2", "source": "generated"}
+{"text": "Overlap availability", "label": "work_hours_overlap", "group_id": "work_hours_overlap:f2a86c9a5cde", "source": "generated"}
+{"text": "Overlap with team hours", "label": "work_hours_overlap", "group_id": "work_hours_overlap:324d4a86c426", "source": "generated"}
+{"text": "Twitter page", "label": "twitter_url", "group_id": "twitter_url:b059eb3f82e3", "source": "generated"}
+{"text": "Greenhouse application: Twitter page", "label": "twitter_url", "group_id": "twitter_url:b059eb3f82e3", "source": "generated"}
+{"text": "Social profile Twitter", "label": "twitter_url", "group_id": "twitter_url:58bc63ad4319", "source": "generated"}
+{"text": "Required field: Social profile Twitter", "label": "twitter_url", "group_id": "twitter_url:58bc63ad4319", "source": "generated"}
+{"text": "X.com profile", "label": "twitter_url", "group_id": "twitter_url:07284f385652", "source": "generated"}
+{"text": "Emergency contact mobile", "label": "emergency_contact_phone", "group_id": "emergency_contact_phone:d282cd70fb81", "source": "generated"}
+{"text": "Contact number for emergency contact", "label": "emergency_contact_phone", "group_id": "emergency_contact_phone:b250fd23609a", "source": "generated"}
+{"text": "ICE phone", "label": "emergency_contact_phone", "group_id": "emergency_contact_phone:6bab7ea43d8f", "source": "generated"}
+{"text": "Internship timing", "label": "internship_availability", "group_id": "internship_availability:ec88128f1460", "source": "generated"}
+{"text": "Are you available for an internship?", "label": "internship_availability", "group_id": "internship_availability:b757e3271ba5", "source": "generated"}
+{"text": "Please complete: Are you available for an internship?", "label": "internship_availability", "group_id": "internship_availability:b757e3271ba5", "source": "generated"}
+{"text": "Available for internship dates", "label": "internship_availability", "group_id": "internship_availability:d5fa67728b6c", "source": "generated"}
+{"text": "Application question: Notice negotiable?", "label": "notice_period_negotiable", "group_id": "notice_period_negotiable:56ecbb6d0edb", "source": "generated"}
+{"text": "Notice negotiable?", "label": "notice_period_negotiable", "group_id": "notice_period_negotiable:56ecbb6d0edb", "source": "generated"}
+{"text": "Notice period can be negotiated", "label": "notice_period_negotiable", "group_id": "notice_period_negotiable:ade51c7b3bbd", "source": "generated"}
+{"text": "Workday: Notice period can be negotiated", "label": "notice_period_negotiable", "group_id": "notice_period_negotiable:ade51c7b3bbd", "source": "generated"}
+{"text": "Is notice duration negotiable?", "label": "notice_period_negotiable", "group_id": "notice_period_negotiable:d320f08fcec9", "source": "generated"}
+{"text": "git hub login", "label": "github_username", "group_id": "github_username:dcf9d8715ed4", "source": "generated"}
+{"text": "GitHub login", "label": "github_username", "group_id": "github_username:dcf9d8715ed4", "source": "generated"}
+{"text": "Greenhouse application: GitHub login", "label": "github_username", "group_id": "github_username:dcf9d8715ed4", "source": "generated"}
+{"text": "Enter GitHub handle", "label": "github_username", "group_id": "github_username:457046a4347e", "source": "generated"}
+{"text": "Workday: Enter GitHub handle", "label": "github_username", "group_id": "github_username:457046a4347e", "source": "generated"}
+{"text": "enter git hub handle", "label": "github_username", "group_id": "github_username:457046a4347e", "source": "generated"}
+{"text": "Workday: GitHub handle", "label": "github_username", "group_id": "github_username:dd2ce3b0cedc", "source": "generated"}
+{"text": "git hub handle", "label": "github_username", "group_id": "github_username:dd2ce3b0cedc", "source": "generated"}
+{"text": "GitHub handle", "label": "github_username", "group_id": "github_username:dd2ce3b0cedc", "source": "generated"}
+{"text": "Held security clearance", "label": "security_clearance", "group_id": "security_clearance:44a72dfceb8a", "source": "generated"}
+{"text": "Government security clearance", "label": "security_clearance", "group_id": "security_clearance:98dabe0aa4f9", "source": "generated"}
+{"text": "Do you currently hold clearance?", "label": "security_clearance", "group_id": "security_clearance:5bf785699363", "source": "generated"}
+{"text": "What is your favorite sorting algorithm for laundry?", "label": "unknown", "group_id": "unknown:08d995b47b01", "source": "generated"}
+{"text": "Name three fictional planets", "label": "unknown", "group_id": "unknown:5bd4d011e1f1", "source": "generated"}
+{"text": "Workday: Name three fictional planets", "label": "unknown", "group_id": "unknown:5bd4d011e1f1", "source": "generated"}
+{"text": "What is your favorite unused compiler flag?", "label": "unknown", "group_id": "unknown:78dee128fabf", "source": "generated"}
+{"text": "Lever form field — What is your favorite unused compiler flag?", "label": "unknown", "group_id": "unknown:78dee128fabf", "source": "generated"}
+{"text": "How many tabs do you currently have open at home?", "label": "unknown", "group_id": "unknown:b23cad31c349", "source": "generated"}
+{"text": "Name your childhood imaginary friend", "label": "unknown", "group_id": "unknown:5db3ed49dc3b", "source": "generated"}
+{"text": "How many clouds did you see last Thursday?", "label": "unknown", "group_id": "unknown:270c3173df88", "source": "generated"}
+{"text": "Ashby question: How many clouds did you see last Thursday?", "label": "unknown", "group_id": "unknown:270c3173df88", "source": "generated"}
+{"text": "Restrictive covenant agreement", "label": "non_compete", "group_id": "non_compete:0af954dd5ae4", "source": "generated"}
+{"text": "Non-solicitation or non-compete", "label": "non_compete", "group_id": "non_compete:f78cb97ff333", "source": "generated"}
+{"text": "Non-compete yes or no", "label": "non_compete", "group_id": "non_compete:8f2383b2e6e1", "source": "generated"}
+{"text": "Highest degree", "label": "highest_qualification", "group_id": "highest_qualification:f1352c724ca0", "source": "generated"}
+{"text": "What is the highest degree you hold?", "label": "highest_qualification", "group_id": "highest_qualification:fa03690f50fc", "source": "generated"}
+{"text": "Workday: What is the highest degree you hold?", "label": "highest_qualification", "group_id": "highest_qualification:fa03690f50fc", "source": "generated"}
+{"text": "Ashby question: Highest completed degree", "label": "highest_qualification", "group_id": "highest_qualification:1ee10f6cdb23", "source": "generated"}
+{"text": "Highest completed degree", "label": "highest_qualification", "group_id": "highest_qualification:1ee10f6cdb23", "source": "generated"}
+{"text": "Applicant portfolio", "label": "portfolio_url", "group_id": "portfolio_url:519be7742614", "source": "generated"}
+{"text": "Creative portfolio link", "label": "portfolio_url", "group_id": "portfolio_url:c8063b4ed6ea", "source": "generated"}
+{"text": "Candidate portfolio", "label": "portfolio_url", "group_id": "portfolio_url:e1f7d64e48f9", "source": "generated"}
+{"text": "Required field: Current student status", "label": "graduation_status", "group_id": "graduation_status:8b28e1be2ba5", "source": "generated"}
+{"text": "Current student status", "label": "graduation_status", "group_id": "graduation_status:8b28e1be2ba5", "source": "generated"}
+{"text": "Have you graduated?", "label": "graduation_status", "group_id": "graduation_status:f8ab5e95f8b9", "source": "generated"}
+{"text": "Still enrolled?", "label": "graduation_status", "group_id": "graduation_status:edca72d40325", "source": "generated"}
+{"text": "your volunteer experiance", "label": "volunteer_experience", "group_id": "volunteer_experience:617eff8c8ee9", "source": "generated"}
+{"text": "Your volunteer experience", "label": "volunteer_experience", "group_id": "volunteer_experience:617eff8c8ee9", "source": "generated"}
+{"text": "Greenhouse application: Pro bono or volunteer work", "label": "volunteer_experience", "group_id": "volunteer_experience:cd306b1c8fe7", "source": "generated"}
+{"text": "Pro bono or volunteer work", "label": "volunteer_experience", "group_id": "volunteer_experience:cd306b1c8fe7", "source": "generated"}
+{"text": "Volunteer roles", "label": "volunteer_experience", "group_id": "volunteer_experience:3305281933b9", "source": "generated"}
+{"text": "Key skills", "label": "technical_skills", "group_id": "technical_skills:07049c2edce2", "source": "generated"}
+{"text": "Skill keywords", "label": "technical_skills", "group_id": "technical_skills:a5a240988995", "source": "generated"}
+{"text": "List of skills", "label": "technical_skills", "group_id": "technical_skills:98704f74c6c2", "source": "generated"}
+{"text": "Motivation to join the company", "label": "why_this_company", "group_id": "why_this_company:6cdfd6c3962b", "source": "generated"}
+{"text": "Greenhouse application: Motivation to join the company", "label": "why_this_company", "group_id": "why_this_company:6cdfd6c3962b", "source": "generated"}
+{"text": "Why do you want to work here?", "label": "why_this_company", "group_id": "why_this_company:a24db67e68be", "source": "generated"}
+{"text": "Please complete: Why do you want to work here?", "label": "why_this_company", "group_id": "why_this_company:a24db67e68be", "source": "generated"}
+{"text": "Ashby question: What attracts you to this organization?", "label": "why_this_company", "group_id": "why_this_company:8083b1c8f7be", "source": "generated"}
+{"text": "What attracts you to this organization?", "label": "why_this_company", "group_id": "why_this_company:8083b1c8f7be", "source": "generated"}
+{"text": "Role you seek", "label": "desired_job_title", "group_id": "desired_job_title:4cf71e7ee8d0", "source": "generated"}
+{"text": "Position applied for", "label": "desired_job_title", "group_id": "desired_job_title:f3a7b7645248", "source": "generated"}
+{"text": "Lever form field — Position applied for", "label": "desired_job_title", "group_id": "desired_job_title:f3a7b7645248", "source": "generated"}
+{"text": "Role of interest", "label": "desired_job_title", "group_id": "desired_job_title:078c7cfcb5db", "source": "generated"}
+{"text": "Workday: Upload cover letter", "label": "cover_letter_upload", "group_id": "cover_letter_upload:4d4ffc4a7d5b", "source": "generated"}
+{"text": "Upload cover letter", "label": "cover_letter_upload", "group_id": "cover_letter_upload:4d4ffc4a7d5b", "source": "generated"}
+{"text": "Covering letter upload", "label": "cover_letter_upload", "group_id": "cover_letter_upload:d23c80097a90", "source": "generated"}
+{"text": "Upload your cover letter", "label": "cover_letter_upload", "group_id": "cover_letter_upload:ca37150b976c", "source": "generated"}
+{"text": "Lever form field — Upload your cover letter", "label": "cover_letter_upload", "group_id": "cover_letter_upload:ca37150b976c", "source": "generated"}
+{"text": "Workday: Mailing postal code", "label": "postal_code", "group_id": "postal_code:b214f1f74dca", "source": "generated"}
+{"text": "Mailing postal code", "label": "postal_code", "group_id": "postal_code:b214f1f74dca", "source": "generated"}
+{"text": "Required field: Postal code required", "label": "postal_code", "group_id": "postal_code:e990a45852f2", "source": "generated"}
+{"text": "Postal code", "label": "postal_code", "group_id": "postal_code:e990a45852f2", "source": "generated"}
+{"text": "Please enter ZIP code", "label": "postal_code", "group_id": "postal_code:246623982a41", "source": "generated"}
+{"text": "Demographic self-identification", "label": "voluntary_self_identification", "group_id": "voluntary_self_identification:da8dd3b9d663", "source": "generated"}
+{"text": "EEO self identification", "label": "voluntary_self_identification", "group_id": "voluntary_self_identification:088466d0ac6e", "source": "generated"}
+{"text": "Voluntary information", "label": "voluntary_self_identification", "group_id": "voluntary_self_identification:53e859c62ffd", "source": "generated"}
+{"text": "Workday: Voluntary information", "label": "voluntary_self_identification", "group_id": "voluntary_self_identification:53e859c62ffd", "source": "generated"}
+{"text": "Where are you residing?", "label": "current_location", "group_id": "current_location:44479dd970cc", "source": "generated"}
+{"text": "Required field: Where are you residing?", "label": "current_location", "group_id": "current_location:44479dd970cc", "source": "generated"}
+{"text": "Current geographic location", "label": "current_location", "group_id": "current_location:00f92255f101", "source": "generated"}
+{"text": "Current city and country", "label": "current_location", "group_id": "current_location:718c7a487128", "source": "generated"}
+{"text": "Greenhouse application: Country dropdown", "label": "country", "group_id": "country:b81e074e9654", "source": "generated"}
+{"text": "Country dropdown", "label": "country", "group_id": "country:b81e074e9654", "source": "generated"}
+{"text": "Residence country", "label": "country", "group_id": "country:1ebb34e6e53a", "source": "generated"}
+{"text": "Mailing country", "label": "country", "group_id": "country:505aa14fc40a", "source": "generated"}
+{"text": "Application question: Select age range", "label": "age_range", "group_id": "age_range:4a74397e07eb", "source": "generated"}
+{"text": "Select age range", "label": "age_range", "group_id": "age_range:4a74397e07eb", "source": "generated"}
+{"text": "Lever form field — Age bracket", "label": "age_range", "group_id": "age_range:7490eee2571f", "source": "generated"}
+{"text": "Age bracket", "label": "age_range", "group_id": "age_range:7490eee2571f", "source": "generated"}
+{"text": "Age bracket voluntary", "label": "age_range", "group_id": "age_range:23b91cbca952", "source": "generated"}
+{"text": "Introductory note", "label": "linkedin_easy_apply_note", "group_id": "linkedin_easy_apply_note:9fe9fcb485d7", "source": "generated"}
+{"text": "Recruiter note", "label": "linkedin_easy_apply_note", "group_id": "linkedin_easy_apply_note:e4974229cc6f", "source": "generated"}
+{"text": "Lever form field — Recruiter note", "label": "linkedin_easy_apply_note", "group_id": "linkedin_easy_apply_note:e4974229cc6f", "source": "generated"}
+{"text": "Hiring manager note", "label": "linkedin_easy_apply_note", "group_id": "linkedin_easy_apply_note:635e2cbccbe9", "source": "generated"}
+{"text": "Please complete: Hiring manager note", "label": "linkedin_easy_apply_note", "group_id": "linkedin_easy_apply_note:635e2cbccbe9", "source": "generated"}
+{"text": "Certifications held", "label": "certifications", "group_id": "certifications:8f411b1b863b", "source": "generated"}
+{"text": "Technical certifications", "label": "certifications", "group_id": "certifications:177626b034ac", "source": "generated"}
+{"text": "Professional certificates currently held", "label": "certifications", "group_id": "certifications:24a37877c006", "source": "generated"}
+{"text": "Electronic sign-off", "label": "electronic_signature", "group_id": "electronic_signature:f3e47f60dd24", "source": "generated"}
+{"text": "Required field: Typed signature", "label": "electronic_signature", "group_id": "electronic_signature:11e80917a03c", "source": "generated"}
+{"text": "Typed signature", "label": "electronic_signature", "group_id": "electronic_signature:11e80917a03c", "source": "generated"}
+{"text": "Please e-sign", "label": "electronic_signature", "group_id": "electronic_signature:445fb6958f2e", "source": "generated"}
+{"text": "Greenhouse application: Expected salary currency", "label": "salary_currency", "group_id": "salary_currency:06a6c5c6fa4b", "source": "generated"}
+{"text": "Expected salary currency", "label": "salary_currency", "group_id": "salary_currency:06a6c5c6fa4b", "source": "generated"}
+{"text": "Currency USD EUR INR", "label": "salary_currency", "group_id": "salary_currency:db02ebcb7c22", "source": "generated"}
+{"text": "Currency dropdown", "label": "salary_currency", "group_id": "salary_currency:4dff28800cb2", "source": "generated"}
+{"text": "Workday: Time in current company", "label": "years_at_current_company", "group_id": "years_at_current_company:fe772b79cb2d", "source": "generated"}
+{"text": "Time in current company", "label": "years_at_current_company", "group_id": "years_at_current_company:fe772b79cb2d", "source": "generated"}
+{"text": "Greenhouse application: Tenure with current employer", "label": "years_at_current_company", "group_id": "years_at_current_company:fbbf85a10765", "source": "generated"}
+{"text": "Tenure with current employer", "label": "years_at_current_company", "group_id": "years_at_current_company:fbbf85a10765", "source": "generated"}
+{"text": "How many years have you been with your current employer?", "label": "years_at_current_company", "group_id": "years_at_current_company:634a2cce5811", "source": "generated"}

@@ -1,0 +1,76 @@
+{"text": "What given name should appear on the offer letter?", "label": "first_name"}
+{"text": "Kindly share the forename used on your identity card", "label": "first_name"}
+{"text": "Family surname as recorded by the civil registry", "label": "last_name"}
+{"text": "The mailbox we should use for interview scheduling", "label": "email"}
+{"text": "A telephone number where a recruiter can leave a voicemail", "label": "phone_number"}
+{"text": "International dial prefix for your mobile", "label": "phone_country_code"}
+{"text": "Street and building number of your current residence", "label": "address"}
+{"text": "Municipality where you currently reside", "label": "city"}
+{"text": "Province or federal state of residence", "label": "state"}
+{"text": "Nation where you currently live", "label": "country"}
+{"text": "The ZIP or PIN associated with your mailing address", "label": "postal_code"}
+{"text": "Organisation that currently employs you", "label": "current_company"}
+{"text": "The title printed on your current business card", "label": "current_job_title"}
+{"text": "How many years have you been in paid professional roles altogether?", "label": "total_work_experience"}
+{"text": "Years of experience that specifically match this vacancy", "label": "relevant_work_experience"}
+{"text": "Calendar date you joined the employer listed above", "label": "employment_start_date"}
+{"text": "Calendar date you left the employer listed above", "label": "employment_end_date"}
+{"text": "Is the job listed above the one you hold today?", "label": "currently_employed"}
+{"text": "How many days of notice must you serve?", "label": "notice_period"}
+{"text": "The annual package you hope to receive", "label": "expected_salary"}
+{"text": "The annual package you currently receive", "label": "current_salary"}
+{"text": "ISO currency for the compensation figures", "label": "salary_currency"}
+{"text": "The earliest calendar day you could join", "label": "available_start_date"}
+{"text": "Name of the university that conferred this degree", "label": "university"}
+{"text": "Undergraduate college you attended", "label": "college"}
+{"text": "The academic credential you completed, such as B.Tech or M.S.", "label": "degree"}
+{"text": "Major or branch studied for this credential", "label": "specialization"}
+{"text": "Year printed on the degree certificate", "label": "graduation_year"}
+{"text": "Have the studies for this credential already finished?", "label": "graduation_status"}
+{"text": "Cumulative grade point for this program", "label": "cgpa"}
+{"text": "The most advanced academic credential you hold", "label": "highest_qualification"}
+{"text": "Languages you use to write software", "label": "programming_languages"}
+{"text": "Tools, platforms, and technologies you work with", "label": "technical_skills"}
+{"text": "Industry certificates you currently hold", "label": "certifications"}
+{"text": "Public LinkedIn profile address", "label": "linkedin_url"}
+{"text": "Public GitHub profile address", "label": "github_url"}
+{"text": "Link to a portfolio of your work", "label": "portfolio_url"}
+{"text": "Are you legally allowed to take employment in the country of this job?", "label": "work_authorization"}
+{"text": "Would hiring you require the employer to sponsor a work visa?", "label": "visa_sponsorship"}
+{"text": "Would you move to another city for this position?", "label": "relocation_preference"}
+{"text": "Do you prefer remote, hybrid, or office-based work?", "label": "remote_work_preference"}
+{"text": "What percentage of travel is acceptable to you?", "label": "travel_willingness"}
+{"text": "Which office location are you targeting?", "label": "preferred_location"}
+{"text": "Do you currently need the company to sponsor a visa?", "label": "require_sponsorship_now"}
+{"text": "Might you need visa sponsorship later even if you do not need it today?", "label": "require_sponsorship_future"}
+{"text": "Voluntary gender question for equal opportunity reporting", "label": "gender"}
+{"text": "Voluntary disability self-identification", "label": "disability_status"}
+{"text": "Voluntary protected veteran self-identification", "label": "veteran_status"}
+{"text": "Voluntary race or ethnicity question", "label": "ethnicity"}
+{"text": "I prefer not to answer the voluntary demographic questions", "label": "demographic_disclosure_preferences"}
+{"text": "Give a concise professional introduction of yourself", "label": "professional_summary"}
+{"text": "Why does this employer interest you specifically?", "label": "why_this_company"}
+{"text": "Why does this particular opening interest you?", "label": "why_this_role"}
+{"text": "Make the case for why the team should select you", "label": "why_should_we_hire_you"}
+{"text": "Walk us through one project that matches this job", "label": "relevant_project_description"}
+{"text": "Explain the experience that maps to this vacancy", "label": "relevant_experience_description"}
+{"text": "Where do you want your career to go next?", "label": "career_goals"}
+{"text": "Paste a cover letter for this application", "label": "cover_letter"}
+{"text": "Attach the CV file for this application", "label": "resume_upload"}
+{"text": "Where did you first see this vacancy advertised?", "label": "how_did_you_hear"}
+{"text": "Have you been on this company's payroll before?", "label": "previously_employed_here"}
+{"text": "Type your name to electronically sign this application", "label": "electronic_signature"}
+{"text": "I accept the applicant privacy notice", "label": "consent_privacy"}
+{"text": "Are you constrained by a non-compete with a former employer?", "label": "non_compete"}
+{"text": "Education section: Name of institution", "label": "university"}
+{"text": "Employment section: Name of employer", "label": "current_company"}
+{"text": "This posting asks for a haiku about office plants", "label": "unknown"}
+{"text": "What is your favorite unused compiler flag?", "label": "unknown"}
+{"text": "Describe the taste of last night's soup", "label": "unknown"}
+{"text": "How many bicycles are parked outside your building?", "label": "unknown"}
+{"text": "Enter the Wi-Fi SSID of a hotel you stayed at in 2016", "label": "unknown"}
+{"text": "Name is not enough context without a section, skip", "label": "unknown"}
+{"text": "Confirm email address by typing it again", "label": "unknown"}
+{"text": "Secondary emergency contact relationship", "label": "unknown"}
+{"text": "Internal requisition cost center code", "label": "unknown"}
+{"text": "Captcha challenge text", "label": "unknown"}

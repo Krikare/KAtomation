@@ -15,7 +15,9 @@ import type {
 import {
   getSavedFirstName,
   getWorkdayBasicProfileValues,
+  getUserProfile,
 } from '../storage/profileStorage';
+import { backendJson, pairWithBackend } from '../shared/backend';
 
 const RESTRICTED_URL_PREFIXES = [
   'chrome://',
@@ -35,6 +37,29 @@ function isRestrictedUrl(url: string): boolean {
   return RESTRICTED_URL_PREFIXES.some((prefix) => lower.startsWith(prefix));
 }
 
+async function pairAndMigrate(): Promise<void> {
+  await pairWithBackend();
+  const profile = await getUserProfile();
+  await backendJson('/v1/profile/migrate-extension', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(profile),
+  });
+}
+
+async function pairWithRetry(attempts = 8): Promise<string> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await pairWithBackend();
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Unable to pair with the local KAtomation backend.');
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   const existing = await chrome.storage.local.get([
     STORAGE_KEYS.USER_PROFILE,
@@ -50,6 +75,21 @@ chrome.runtime.onInstalled.addListener(async () => {
       [STORAGE_KEYS.APPLICATION_ANSWERS]: [],
     });
   }
+  try {
+    await pairAndMigrate();
+  } catch {
+    // Backend may not be running yet.
+  }
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  void pairWithRetry().catch(() => {
+    // Backend may not be running yet.
+  });
+});
+
+void pairWithRetry().catch(() => {
+  // Service worker woke before the backend was available.
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
@@ -323,6 +363,72 @@ chrome.runtime.onMessage.addListener(
         .catch((error: unknown) => {
           const messageText = error instanceof Error ? error.message : 'Autofill failed.';
           sendResponse(autofillBatchResponse(createBatchForAllFields('failed', messageText)));
+        });
+      return true;
+    }
+
+    if (message.type === 'AUTOMATION_STATUS') {
+      sendResponse({ ok: true, automation: message.status });
+      return false;
+    }
+
+    if (message.type === 'ENSURE_PAIRED') {
+      void pairWithRetry()
+        .then((token) => sendResponse({ ok: true, token }))
+        .catch((error: unknown) => {
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : 'Unable to pair with the local backend',
+          });
+        });
+      return true;
+    }
+
+    if (message.type === 'GET_BACKEND_STATUS') {
+      void backendJson('/v1/status')
+        .then((backend) => sendResponse({ ok: true, backend }))
+        .catch((error: unknown) => {
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : 'Backend unavailable',
+          });
+        });
+      return true;
+    }
+
+    if (message.type === 'GET_HISTORY') {
+      void backendJson('/v1/history')
+        .then((history) => sendResponse({ ok: true, history }))
+        .catch((error: unknown) => {
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : 'History unavailable',
+          });
+        });
+      return true;
+    }
+
+    if (
+      message.type === 'GET_AUTOMATION_STATUS' ||
+      message.type === 'PAUSE_AUTOMATION' ||
+      message.type === 'STOP_AUTOMATION' ||
+      message.type === 'START_AUTOMATION' ||
+      message.type === 'RESUME_AUTOMATION'
+    ) {
+      void getActiveTab()
+        .then(async (tab) => {
+          if (!tab?.id) {
+            sendResponse({ ok: false, error: 'No active tab' });
+            return;
+          }
+          const response = (await chrome.tabs.sendMessage(tab.id, message)) as ExtensionMessageResponse;
+          sendResponse(response ?? { ok: false, error: 'No content script response' });
+        })
+        .catch((error: unknown) => {
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : 'Unable to reach the application tab',
+          });
         });
       return true;
     }

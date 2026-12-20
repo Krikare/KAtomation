@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Custom portal application</title>
+  </head>
+  <body>
+    <h1>Application</h1>
+    <p class="company">Custom Co</p>
+    <div data-company>Custom Co</div>
+    <div data-job-title>Platform Engineer</div>
+    <div id="job-description">Platform Engineer role requiring Python and Linux. Job ID CC-77.</div>
+    <form>
+      <div>
+        <span>Given name</span>
+        <input aria-label="Given name" id="given" />
+      </div>
+      <div>
+        <span>Surname</span>
+        <input aria-label="Surname" id="surname" />
+      </div>
+      <div>
+        <span>E-mail address</span>
+        <input aria-label="E-mail address" id="mail" type="email" />
+      </div>
+      <label>Resume/CV <input id="cv" type="file" accept=".pdf,.docx" /></label>
+      <fieldset>
+        <legend>Education</legend>
+        <label>Name <input id="edu-name" /></label>
+      </fieldset>
+      <button type="button">Submit Application</button>
+    </form>
+    <div id="done" hidden>Application received. Reference CC-77-OK</div>
+    <script>
+      document.querySelector('button').onclick = () => {
+        document.getElementById('done').hidden = false;
+      };
+    </script>
+  </body>
+</html>

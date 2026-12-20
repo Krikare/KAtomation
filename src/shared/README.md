@@ -8,7 +8,7 @@
 
 - **`types.ts`**: Defines all shared domain models and Chrome runtime messaging types:
   - ATS detection types: `PlatformId`, `DetectedPageType`, `PlatformDetectionResult`.
-  - Autofill result types: `AutofillFieldKey` (`'firstName' | 'lastName' | 'email'`), `AutofillStatusCode`, `AutofillFieldResult`, `WorkdayBasicProfileValues`, and `WorkdayAutofillBatchResult`.
+  - Autofill result types: `AutofillFieldKey` (`'firstName' | 'lastName' | 'email'`), `AutofillStatusCode` (`filled`, `already_populated`, `account_email_present`, `missing_profile`, `missing_first_name`, `missing_value`, `field_not_found`, `not_found`, `field_ambiguous`, `unsupported_page`, `storage_error`, `failed`), `AutofillFieldResult`, `WorkdayBasicProfileValues`, and `WorkdayAutofillBatchResult`.
   - User profile types: `PersonalInfo`, `EducationRecord`, `EmploymentType`, `EmploymentRecord`, `ProfessionalLinks`, `WorkAuthorizationOption`, `SponsorshipOption`, and `UserProfile`.
   - Application Answer Library types: `AnswerCategory` (10 categories including `work_authorization`, `sponsorship`, `salary_expectations`, etc.) and `ApplicationAnswer`.
   - Extension messaging types: `ExtensionMessage` (`DETECT_PLATFORM`, `GET_PLATFORM_STATUS`, `PLATFORM_DETECTION_REPORT`, `AUTOFILL_WORKDAY_FIRST_NAME`, `EXECUTE_FIRST_NAME_AUTOFILL`, `AUTOFILL_WORKDAY_FIELDS`, `EXECUTE_WORKDAY_FIELDS_AUTOFILL`) and `ExtensionMessageResponse`.

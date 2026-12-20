@@ -22,6 +22,7 @@ import {
   saveApplicationAnswers,
   saveUserProfile,
 } from '../storage/profileStorage';
+import { backendJson } from '../shared/backend';
 
 type TabKey = 'personal' | 'education' | 'employment' | 'links' | 'answers';
 
@@ -815,7 +816,47 @@ async function initOptionsPage(): Promise<void> {
       const nextProfile = readProfileForm();
       const saved = await saveUserProfile(nextProfile);
       populateProfileForm(saved);
-      setStatus('save-status', 'Profile saved locally.', 'success');
+      try {
+        await backendJson('/v1/profile/migrate-extension', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(saved),
+        });
+        const workAuthorized = (document.getElementById('workAuthorized') as HTMLSelectElement | null)?.value || '';
+        const sponsorshipRequired = (document.getElementById('sponsorshipRequired') as HTMLSelectElement | null)?.value || '';
+        const noticePeriod = (document.getElementById('noticePeriod') as HTMLInputElement | null)?.value || '';
+        const expectedSalary = (document.getElementById('expectedSalary') as HTMLInputElement | null)?.value || '';
+        const salaryCurrency = (document.getElementById('salaryCurrency') as HTMLInputElement | null)?.value || '';
+        const careerGoals = (document.getElementById('careerGoals') as HTMLTextAreaElement | null)?.value || '';
+        const motivations = (document.getElementById('motivations') as HTMLTextAreaElement | null)?.value || '';
+        const disclosure = (document.getElementById('disclosurePreference') as HTMLSelectElement | null)?.value || 'prefer_not_to_say';
+        const current = await backendJson<Record<string, unknown>>('/v1/profile');
+        const preferences = {
+          ...((current.preferences as Record<string, unknown>) || {}),
+          work_authorized: workAuthorized,
+          sponsorship_required: sponsorshipRequired,
+          notice_period: noticePeriod,
+          expected_salary: expectedSalary,
+          salary_currency: salaryCurrency,
+        };
+        const demographics = {
+          ...((current.demographics as Record<string, unknown>) || {}),
+          disclosure_preference: disclosure,
+        };
+        const openEnded = {
+          ...((current.open_ended as Record<string, unknown>) || {}),
+          career_goals: careerGoals,
+          motivations,
+        };
+        await backendJson('/v1/profile', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...current, preferences, demographics, open_ended: openEnded }),
+        });
+        setStatus('save-status', 'Profile saved locally and synced to the backend.', 'success');
+      } catch {
+        setStatus('save-status', 'Profile saved locally. Start the backend to sync.', 'success');
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to save profile.';
       setStatus('save-status', message, 'error');

@@ -8,7 +8,10 @@ import {
   type FieldLookupResult,
   type FieldMatcherConfig,
   findUniqueInputField,
+  isEligibleInputCandidate,
+  normalizeLabelText,
   populateMatchedField,
+  queryElements,
 } from './autofillUtils';
 import type { ATSAdapter } from './baseAdapter';
 
@@ -421,6 +424,339 @@ export function autofillWorkdayLastName(
   return populateMatchedField(doc, lastName, WORKDAY_LAST_NAME_CONFIG, 'missing_value');
 }
 
+const WORKDAY_ACCOUNT_EMAIL_SECTION_SELECTORS = [
+  '[data-automation-id="formField-email"]',
+  '[data-automation-id="formField-emailAddress"]',
+  '[data-automation-id="email"]',
+  '[data-automation-id="emailAddress"]',
+  '[data-automation-id="emailSection"]',
+  '[data-automation-id="emailAddressSection"]',
+  '[data-automation-id="contactInformation_email"]',
+  '[data-automation-id="contactInformation_emailAddress"]',
+  '[data-automation-id="accountEmail"]',
+] as const;
+
+const ACCOUNT_EMAIL_LABEL_SELECTORS = [
+  'label',
+  '[data-automation-id="formLabel"]',
+  'dt',
+  'h2',
+  'h3',
+  'h4',
+  'p',
+  'span',
+  'div',
+] as const;
+
+const ACCOUNT_EMAIL_LABEL_PATTERN = /^(?:(?:primary|account)\s+)?e-?mail(?:\s+address)?$/i;
+const ACCOUNT_EMAIL_TEXT_PATTERN = /(?:^|[\s:(<])[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}(?:$|[\s:)>.,;])/i;
+const ACCOUNT_EMAIL_NEGATIVE_PATTERN =
+  /(?:emergency|reference|referral|recruiter|secondary|alternate|alternative|backup|guardian|spouse)|\b(?:other\s*email|confirm|verify|reenter|re-enter|retype|manager|supervisor|hiring\s*(?:manager|team)|support|help|footer|privacy|legal\s*(?:notice|disclaimer)|work\s*email|company\s*email|corporate\s*email|contact\s*us)\b|(?:confirm|support|work|company|corporate)email/i;
+
+function isElementVisible(el: Element): boolean {
+  const htmlEl = el as Partial<HTMLElement>;
+  if (htmlEl.hidden === true || el.getAttribute?.('aria-hidden') === 'true') {
+    return false;
+  }
+
+  const inlineStyle = htmlEl.style;
+  if (inlineStyle) {
+    if (inlineStyle.display === 'none' || inlineStyle.visibility === 'hidden') {
+      return false;
+    }
+  }
+
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.getComputedStyle === 'function' &&
+    typeof Element !== 'undefined' &&
+    el instanceof Element
+  ) {
+    const computed = window.getComputedStyle(el);
+    if (computed.display === 'none' || computed.visibility === 'hidden') {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function containerHasEditableEmailInput(doc: Document, container: Element): boolean {
+  if (
+    typeof (container as { tagName?: string }).tagName === 'string' &&
+    (container as { tagName: string }).tagName.toUpperCase() === 'INPUT'
+  ) {
+    return isEligibleInputCandidate(doc, container, WORKDAY_EMAIL_CONFIG);
+  }
+
+  if (typeof container.querySelectorAll === 'function') {
+    const inputs = container.querySelectorAll('input');
+    for (const input of Array.from(inputs)) {
+      if (isEligibleInputCandidate(doc, input, WORKDAY_EMAIL_CONFIG)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function getElementMetadata(el: Element): string {
+  return [
+    (el as { id?: string }).id ?? '',
+    el.getAttribute?.('data-automation-id') ?? '',
+    el.getAttribute?.('aria-label') ?? '',
+    (el as { className?: string }).className ?? '',
+  ].join(' ');
+}
+
+function hasNegativeAccountEmailContext(el: Element, textContent: string): boolean {
+  if (ACCOUNT_EMAIL_NEGATIVE_PATTERN.test(getElementMetadata(el))) {
+    return true;
+  }
+  if (ACCOUNT_EMAIL_NEGATIVE_PATTERN.test(textContent)) {
+    return true;
+  }
+
+  let ancestor = (el as { parentElement?: Element | null }).parentElement ?? null;
+  for (let depth = 0; depth < 4 && ancestor; depth++) {
+    if (ACCOUNT_EMAIL_NEGATIVE_PATTERN.test(getElementMetadata(ancestor))) {
+      return true;
+    }
+    ancestor = (ancestor as { parentElement?: Element | null }).parentElement ?? null;
+  }
+
+  return false;
+}
+
+function elementContainsPlainTextEmail(el: Element): boolean {
+  if (!isElementVisible(el)) {
+    return false;
+  }
+
+  const innerText = (el as { innerText?: string }).innerText;
+  if (typeof innerText === 'string' && ACCOUNT_EMAIL_TEXT_PATTERN.test(innerText)) {
+    return true;
+  }
+
+  if (typeof el.querySelectorAll === 'function') {
+    const descendants = el.querySelectorAll('*');
+    for (const desc of Array.from(descendants)) {
+      if (!isElementVisible(desc)) {
+        continue;
+      }
+      const childCount = (desc as { children?: { length: number } }).children?.length ?? 0;
+      if (childCount === 0) {
+        const leafText = (desc.textContent ?? '').trim();
+        if (leafText && ACCOUNT_EMAIL_TEXT_PATTERN.test(leafText)) {
+          return true;
+        }
+      }
+    }
+  }
+
+  const childNodes = (el as { childNodes?: ArrayLike<{ nodeType?: number; nodeValue?: string | null }> })
+    .childNodes;
+  if (childNodes && childNodes.length > 0) {
+    for (let i = 0; i < childNodes.length; i++) {
+      const node = childNodes[i];
+      if (node?.nodeType === 3 && node.nodeValue && ACCOUNT_EMAIL_TEXT_PATTERN.test(node.nodeValue)) {
+        return true;
+      }
+    }
+  }
+
+  const rawText = (el.textContent ?? '').trim();
+  return rawText.length > 0 && ACCOUNT_EMAIL_TEXT_PATTERN.test(rawText);
+}
+
+function isCandidateEmailLabelElement(labelEl: Element): boolean {
+  if (!isElementVisible(labelEl)) {
+    return false;
+  }
+
+  const rawText = (labelEl.textContent ?? '').trim();
+  if (!rawText || rawText.length > 60) {
+    return false;
+  }
+
+  // Avoid treating broad layout containers that wrap multiple elements as a single label.
+  const childElements = (labelEl as { children?: ArrayLike<Element> }).children;
+  if (childElements && childElements.length > 2) {
+    return false;
+  }
+
+  const normalized = normalizeLabelText(rawText);
+  if (!normalized || !ACCOUNT_EMAIL_LABEL_PATTERN.test(normalized)) {
+    return false;
+  }
+
+  return !hasNegativeAccountEmailContext(labelEl, rawText);
+}
+
+function isCompactReadOnlyEmailContainer(doc: Document, container: Element): boolean {
+  if (!isElementVisible(container) || containerHasEditableEmailInput(doc, container)) {
+    return false;
+  }
+
+  const text = (container.textContent ?? '').trim();
+  if (!text || text.length > 240) {
+    return false;
+  }
+
+  if (hasNegativeAccountEmailContext(container, text)) {
+    return false;
+  }
+
+  if (typeof container.querySelectorAll === 'function') {
+    if (container.querySelectorAll('input').length > 0) {
+      return false;
+    }
+    const distinctLabels = container.querySelectorAll('label, [data-automation-id="formLabel"], dt');
+    if (distinctLabels.length > 1) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Recognizes whether Workday renders the user's authenticated account email
+ * as non-editable text inside the Email Address section.
+ * Returns only presence and selector metadata without capturing or exposing the email value.
+ */
+export function detectWorkdayAccountEmailDisplay(doc: Document): {
+  found: boolean;
+  matchedBy?: string;
+} {
+  for (const selector of WORKDAY_ACCOUNT_EMAIL_SECTION_SELECTORS) {
+    for (const section of queryElements(doc, selector)) {
+      if (!isElementVisible(section) || containerHasEditableEmailInput(doc, section)) {
+        continue;
+      }
+      const text = (section.textContent ?? '').trim();
+      if (!text || text.length > 240) {
+        continue;
+      }
+      if (hasNegativeAccountEmailContext(section, text)) {
+        continue;
+      }
+      if (elementContainsPlainTextEmail(section)) {
+        return { found: true, matchedBy: `account-email:${selector}` };
+      }
+    }
+  }
+
+  for (const selector of ACCOUNT_EMAIL_LABEL_SELECTORS) {
+    for (const labelEl of queryElements(doc, selector)) {
+      if (!isCandidateEmailLabelElement(labelEl)) {
+        continue;
+      }
+
+      const sibling = (labelEl as { nextElementSibling?: Element | null }).nextElementSibling;
+      if (
+        sibling &&
+        isElementVisible(sibling) &&
+        !containerHasEditableEmailInput(doc, sibling)
+      ) {
+        const siblingText = (sibling.textContent ?? '').trim();
+        if (
+          siblingText.length > 0 &&
+          siblingText.length <= 200 &&
+          !hasNegativeAccountEmailContext(sibling, siblingText) &&
+          elementContainsPlainTextEmail(sibling)
+        ) {
+          return { found: true, matchedBy: `account-email:sibling:${selector}` };
+        }
+      }
+
+      const parent = (labelEl as { parentElement?: Element | null }).parentElement;
+      if (parent) {
+        if (isCompactReadOnlyEmailContainer(doc, parent) && elementContainsPlainTextEmail(parent)) {
+          return { found: true, matchedBy: `account-email:parent:${selector}` };
+        }
+
+        const parentSibling = (parent as { nextElementSibling?: Element | null }).nextElementSibling;
+        if (
+          parentSibling &&
+          isElementVisible(parentSibling) &&
+          !containerHasEditableEmailInput(doc, parentSibling)
+        ) {
+          const parentSiblingText = (parentSibling.textContent ?? '').trim();
+          if (
+            parentSiblingText.length > 0 &&
+            parentSiblingText.length <= 200 &&
+            !hasNegativeAccountEmailContext(parentSibling, parentSiblingText) &&
+            elementContainsPlainTextEmail(parentSibling)
+          ) {
+            return { found: true, matchedBy: `account-email:parent-sibling:${selector}` };
+          }
+        }
+
+        const grandParent = (parent as { parentElement?: Element | null }).parentElement;
+        if (
+          grandParent &&
+          isCompactReadOnlyEmailContainer(doc, grandParent) &&
+          elementContainsPlainTextEmail(grandParent)
+        ) {
+          return { found: true, matchedBy: `account-email:grandparent:${selector}` };
+        }
+      }
+    }
+  }
+
+  return { found: false };
+}
+
+function resolveAndPopulateWorkdayEmail(doc: Document, email: string): AutofillFieldResult {
+  const editableLookup = findUniqueInputField(doc, WORKDAY_EMAIL_CONFIG);
+
+  if (editableLookup.status === 'ambiguous') {
+    return {
+      ok: false,
+      status: 'field_ambiguous',
+      field: 'email',
+      label: 'Email',
+      message: editableLookup.reason,
+    };
+  }
+
+  if (editableLookup.status === 'found') {
+    return populateMatchedField(doc, email, WORKDAY_EMAIL_CONFIG, 'missing_value');
+  }
+
+  const accountEmail = detectWorkdayAccountEmailDisplay(doc);
+  if (accountEmail.found) {
+    return {
+      ok: true,
+      status: 'account_email_present',
+      field: 'email',
+      label: 'Email',
+      message: 'Already provided by Workday.',
+      ...(accountEmail.matchedBy ? { matchedBy: accountEmail.matchedBy } : {}),
+    };
+  }
+
+  if (!email.trim()) {
+    return {
+      ok: false,
+      status: 'missing_value',
+      field: 'email',
+      label: 'Email',
+      message: 'Email is missing from your profile.',
+    };
+  }
+
+  return {
+    ok: false,
+    status: 'field_not_found',
+    field: 'email',
+    label: 'Email',
+    message: 'Email field could not be identified.',
+  };
+}
+
 export function autofillWorkdayEmail(
   doc: Document,
   url: string,
@@ -437,7 +773,7 @@ export function autofillWorkdayEmail(
     };
   }
 
-  return populateMatchedField(doc, email, WORKDAY_EMAIL_CONFIG, 'missing_value');
+  return resolveAndPopulateWorkdayEmail(doc, email);
 }
 
 export function autofillWorkdayFields(
@@ -478,7 +814,7 @@ export function autofillWorkdayFields(
   const results: AutofillFieldResult[] = [
     populateMatchedField(doc, values.firstName, WORKDAY_FIRST_NAME_CONFIG, 'missing_first_name'),
     populateMatchedField(doc, values.lastName, WORKDAY_LAST_NAME_CONFIG, 'missing_value'),
-    populateMatchedField(doc, values.email, WORKDAY_EMAIL_CONFIG, 'missing_value'),
+    resolveAndPopulateWorkdayEmail(doc, values.email),
   ];
 
   return {
