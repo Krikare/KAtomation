@@ -10,6 +10,7 @@ import numpy as np
 from app.config import AgentConfig, load_config
 from app.ml.categories import UNKNOWN_LABEL
 from app.ml.loader import load_metadata, load_pipeline, model_available
+from app.ml.intent import extract_question_intent
 from app.ml.normalize import normalize_text
 from app.ml.rules import match_rule
 
@@ -55,7 +56,8 @@ class QuestionClassifier:
         )
 
     def predict_one(self, question: str, section_context: str = "") -> ClassificationResult:
-        text = question if not section_context else f"{section_context} {question}"
+        intent = extract_question_intent(question) or question
+        text = intent if not section_context else f"{section_context} {intent}"
         normalized = normalize_text(text)
         if not normalized:
             return ClassificationResult(

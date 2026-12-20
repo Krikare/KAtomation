@@ -54,6 +54,7 @@ export interface ScannedField {
   enabled: boolean;
   validation_status: string;
   selector: string;
+  manual_edit?: boolean;
 }
 
 export interface AnswerDecision {

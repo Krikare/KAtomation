@@ -1,5 +1,6 @@
 import type { FieldType, ScannedField } from '../shared/automationTypes';
 import { detectControlKind, readControlValue } from '../automation/controlDispatcher';
+import { wasManuallyEdited } from '../automation/userControl';
 
 const SKIP_INPUT_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'password']);
 
@@ -95,13 +96,38 @@ function radioGroupQuestion(doc: Document, el: Element): string {
   return name.replace(/[_-]+/g, ' ').trim();
 }
 
+function workdayFieldLabel(el: Element): string {
+  const formField =
+    el.closest('[data-automation-id^="formField-"]') ||
+    el.closest('[data-fkit-id]') ||
+    el.closest('[data-automation-id="previousWorker"]');
+  if (!formField) {
+    return '';
+  }
+  const labels = Array.from(
+    formField.querySelectorAll('[data-automation-id="formLabel"], label, legend, [id$="-label"]'),
+  );
+  const text = labels.map((label) => textOf(label)).find((value) => value && !/^(yes|no)$/i.test(value));
+  return text || '';
+}
+
 export function questionTextFor(doc: Document, el: Element): string {
+  const workdayLabel = workdayFieldLabel(el);
   const type = ((el as HTMLInputElement).type || '').toLowerCase();
   if (type === 'radio' || el.getAttribute('role') === 'radio') {
     const groupQuestion = radioGroupQuestion(doc, el);
+    if (groupQuestion && groupQuestion.length >= (workdayLabel.length || 0)) {
+      return groupQuestion;
+    }
+    if (workdayLabel) {
+      return workdayLabel;
+    }
     if (groupQuestion) {
       return groupQuestion;
     }
+  }
+  if (workdayLabel) {
+    return workdayLabel;
   }
   const aria = el.getAttribute('aria-label');
   if (aria?.trim()) {
@@ -138,6 +164,19 @@ export function questionTextFor(doc: Document, el: Element): string {
 }
 
 export function sectionContextFor(el: Element): string {
+  const record = el.closest(
+    '[data-automation-id*="workExperience"], [data-automation-id*="education"], [data-record], .experience-entry, .education-entry, fieldset',
+  );
+  if (record) {
+    const heading = record.querySelector('h1,h2,h3,h4,legend,[data-section-title],[data-automation-id="formLabel"]');
+    const company = (record.querySelector('input[id*="company" i], input[name*="company" i], input.company') as HTMLInputElement | null)?.value || '';
+    const title = (record.querySelector('input[id*="title" i], input[name*="title" i], input[id*="jobTitle" i], input.title') as HTMLInputElement | null)?.value || '';
+    const school = (record.querySelector('input[id*="school" i], input[name*="school" i], input[id*="institution" i], input.school') as HTMLInputElement | null)?.value || '';
+    return [textOf(heading), company, title, school, record.getAttribute('data-automation-id') || '']
+      .filter(Boolean)
+      .join(' | ')
+      .slice(0, 180);
+  }
   const section = el.closest('section, fieldset, [data-section], form, article');
   if (!section) {
     return '';
@@ -213,11 +252,23 @@ function currentValue(el: Element, type: FieldType): string {
 }
 
 function requiredOf(el: Element): boolean {
+  const question = questionTextFor(el.ownerDocument, el);
+  const formField = el.closest('[data-automation-id^="formField-"]');
+  const formLabel = textOf(formField?.querySelector('[data-automation-id="formLabel"], label, legend'));
   return (
     el.hasAttribute('required') ||
     el.getAttribute('aria-required') === 'true' ||
-    /\*/.test(questionTextFor(el.ownerDocument, el))
+    /\*/.test(question) ||
+    /\*/.test(formLabel) ||
+    Boolean(formField?.querySelector('[aria-required="true"], .required, abbr[title*="required" i]'))
   );
+}
+
+function emailLooksInvalid(question: string, value: string): boolean {
+  if (!/e-?mail/i.test(question) || !value.trim()) {
+    return false;
+  }
+  return !/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(value.trim());
 }
 
 function collectDocuments(doc: Document): Document[] {
@@ -258,11 +309,11 @@ export function scanDocument(doc: Document): ScannedField[] {
   const roots = collectRoots(doc);
 
   for (const root of roots) {
-    const candidates = [
+      const candidates = [
       ...queryAll(root, 'input, textarea, select'),
       ...queryAll(
         root,
-        '[role="combobox"], [role="listbox"], [role="radio"], [contenteditable="true"], button[aria-haspopup], [aria-haspopup="listbox"], [data-uxi-widget-type="selectinput"]',
+        '[role="combobox"], [role="listbox"], [role="radio"], [contenteditable="true"], button[aria-haspopup], [aria-haspopup="listbox"], [data-uxi-widget-type="selectinput"], button[data-automation-id="phone-device-type"], button[data-automation-id="phoneType"], [data-automation-id^="formField-"] button, [data-automation-id="multiselectInputContainer"] input, input[id*="source--"]',
       ),
     ];
     for (const el of candidates) {
@@ -274,6 +325,12 @@ export function scanDocument(doc: Document): ScannedField[] {
       const role = (el.getAttribute('role') || '').toLowerCase();
       if (role === 'listbox' || role === 'option' || role === 'tree') {
         continue;
+      }
+      if (el.tagName.toLowerCase() === 'button') {
+        const kind = detectControlKind(el);
+        if (kind !== 'custom-dropdown' && kind !== 'hierarchical-dropdown' && kind !== 'searchable-dropdown') {
+          continue;
+        }
       }
       if (el.tagName.toLowerCase() === 'input' && SKIP_INPUT_TYPES.has(((el as HTMLInputElement).type || '').toLowerCase())) {
         continue;
@@ -297,10 +354,13 @@ export function scanDocument(doc: Document): ScannedField[] {
         visibility: visible(el),
         enabled: !(el as HTMLInputElement).disabled && el.getAttribute('aria-disabled') !== 'true',
         validation_status:
-          el.getAttribute('aria-invalid') === 'true' || Boolean(el.closest('[data-automation-id*="error"], .error, .field-error'))
+          el.getAttribute('aria-invalid') === 'true' ||
+          Boolean(el.closest('[data-automation-id*="error"], .error, .field-error')) ||
+          emailLooksInvalid(question || id, currentValue(el, type))
             ? 'invalid'
             : 'unknown',
         selector: idAttr ? `#${cssEscape(idAttr)}` : '',
+        manual_edit: wasManuallyEdited(id, el),
       });
     }
   }

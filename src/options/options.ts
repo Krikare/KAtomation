@@ -211,6 +211,12 @@ function renderEducationList(): void {
         }),
       ),
       createField(
+        'Graduation Status',
+        createTextInput(`edu-status-${entry.id}`, entry.graduationStatus, 'Graduated', (val) => {
+          entry.graduationStatus = val;
+        }),
+      ),
+      createField(
         'CGPA / GPA',
         createTextInput(`edu-cgpa-${entry.id}`, entry.cgpa, '3.85 / 4.0', (val) => {
           entry.cgpa = val;
@@ -331,9 +337,18 @@ function renderEmploymentList(): void {
     responsibilitiesEl.id = `emp-resp-${entry.id}`;
     responsibilitiesEl.rows = 3;
     responsibilitiesEl.value = entry.responsibilities;
-    responsibilitiesEl.placeholder = 'Key achievements, systems built, or responsibilities...';
+    responsibilitiesEl.placeholder = 'Original resume description or responsibilities...';
     responsibilitiesEl.addEventListener('input', () => {
       entry.responsibilities = responsibilitiesEl.value;
+    });
+
+    const preferredEl = document.createElement('textarea');
+    preferredEl.id = `emp-pref-${entry.id}`;
+    preferredEl.rows = 3;
+    preferredEl.value = entry.preferredDescription;
+    preferredEl.placeholder = 'Preferred role description to use on applications...';
+    preferredEl.addEventListener('input', () => {
+      entry.preferredDescription = preferredEl.value;
     });
 
     const grid = document.createElement('div');
@@ -361,7 +376,14 @@ function renderEmploymentList(): void {
       ),
       createField('End Date', endDateInput),
       currentFieldWrapper,
-      createField('Responsibilities', responsibilitiesEl, true),
+      createField(
+        'Location',
+        createTextInput(`emp-loc-${entry.id}`, entry.location, 'Hyderabad, India', (val) => {
+          entry.location = val;
+        }),
+      ),
+      createField('Original resume description', responsibilitiesEl, true),
+      createField('Preferred application role description', preferredEl, true),
     );
 
     card.append(header, grid);
@@ -436,6 +458,39 @@ function populateBackendProfileFields(raw: Record<string, unknown>): void {
   setControlValue('phoneExtension', application.phone_extension);
   setControlValue('careerGoals', openEnded.career_goals);
   setControlValue('motivations', openEnded.motivations);
+
+  const backendEducation = Array.isArray(raw.education) ? (raw.education as Array<Record<string, unknown>>) : [];
+  if (backendEducation.length > 0) {
+    educationEntries = backendEducation.map((item, index) => ({
+      id: String(item.id || `edu_${index + 1}`),
+      institution: String(item.institution || ''),
+      degree: String(item.degree || ''),
+      specialization: String(item.specialization || ''),
+      startYear: String(item.start_date || item.startYear || ''),
+      graduationYear: String(item.graduation_year || item.graduationYear || ''),
+      graduationStatus: String(item.graduation_status || item.graduationStatus || ''),
+      cgpa: String(item.cgpa || ''),
+    }));
+    renderEducationList();
+  }
+
+  const backendEmployment = Array.isArray(raw.employment) ? (raw.employment as Array<Record<string, unknown>>) : [];
+  if (backendEmployment.length > 0) {
+    employmentEntries = backendEmployment.map((item, index) => ({
+      id: String(item.id || `emp_${index + 1}`),
+      company: String(item.company || ''),
+      jobTitle: String(item.job_title || item.jobTitle || ''),
+      employmentType: (String(item.employment_type || item.employmentType || '') as EmploymentRecord['employmentType']),
+      startDate: String(item.start_date || item.startDate || ''),
+      endDate: String(item.end_date || item.endDate || ''),
+      currentlyWorking: Boolean(item.currently_working ?? item.currentlyWorking),
+      responsibilities: String(item.responsibilities || item.resume_description || ''),
+      resumeDescription: String(item.resume_description || item.responsibilities || ''),
+      preferredDescription: String(item.preferred_description || item.preferredDescription || ''),
+      location: String(item.location || ''),
+    }));
+    renderEmploymentList();
+  }
 }
 
 function readProfileForm(): UserProfile {
@@ -458,6 +513,7 @@ function readProfileForm(): UserProfile {
     specialization: item.specialization.trim(),
     startYear: item.startYear.trim(),
     graduationYear: item.graduationYear.trim(),
+    graduationStatus: (item.graduationStatus || '').trim(),
     cgpa: item.cgpa.trim(),
   }));
 
@@ -470,6 +526,9 @@ function readProfileForm(): UserProfile {
     endDate: item.currentlyWorking ? '' : item.endDate.trim(),
     currentlyWorking: item.currentlyWorking,
     responsibilities: item.responsibilities.trim(),
+    resumeDescription: (item.resumeDescription || item.responsibilities).trim(),
+    preferredDescription: (item.preferredDescription || '').trim(),
+    location: (item.location || '').trim(),
   }));
 
   const workAuthEl = document.getElementById('workAuthorized') as HTMLSelectElement | null;
@@ -861,6 +920,7 @@ async function initOptionsPage(): Promise<void> {
       specialization: '',
       startYear: '',
       graduationYear: '',
+      graduationStatus: '',
       cgpa: '',
     });
     renderEducationList();
@@ -876,6 +936,9 @@ async function initOptionsPage(): Promise<void> {
       endDate: '',
       currentlyWorking: false,
       responsibilities: '',
+      resumeDescription: '',
+      preferredDescription: '',
+      location: '',
     });
     renderEmploymentList();
   });
@@ -941,6 +1004,7 @@ async function initOptionsPage(): Promise<void> {
           specialization: entry.specialization,
           start_date: entry.startYear,
           graduation_year: entry.graduationYear,
+          graduation_status: entry.graduationStatus,
           cgpa: entry.cgpa,
         }));
         const existingEmployment = Array.isArray(current.employment)
@@ -956,6 +1020,9 @@ async function initOptionsPage(): Promise<void> {
           end_date: entry.endDate,
           currently_working: entry.currentlyWorking,
           responsibilities: entry.responsibilities,
+          resume_description: entry.resumeDescription || entry.responsibilities,
+          preferred_description: entry.preferredDescription,
+          location: entry.location,
         }));
         const preferences = {
           ...((current.preferences as Record<string, unknown>) || {}),

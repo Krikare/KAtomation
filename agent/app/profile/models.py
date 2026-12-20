@@ -55,6 +55,8 @@ class EmploymentRecord(BaseModel):
     end_date: str = ""
     currently_working: bool = False
     responsibilities: str = ""
+    resume_description: str = ""
+    preferred_description: str = ""
     location: str = ""
 
 

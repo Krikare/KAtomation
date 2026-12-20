@@ -33,6 +33,17 @@ class JobAnalyzeRequest(BaseModel):
     location: str = ""
 
 
+class CorrectionSaveRequest(BaseModel):
+    question: str
+    category: str = ""
+    answer: str
+    persist: str = "preference"
+    employment_id: str = ""
+    education_id: str = ""
+    company: str = ""
+    job_title: str = ""
+
+
 class FeedbackRequest(BaseModel):
     question: str
     category: str

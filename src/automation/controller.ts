@@ -1,4 +1,13 @@
-import { collectValidationErrors, fieldIsSatisfied, fillField } from './filler';
+import { recordFieldDiagnostic } from './diagnostics';
+import { detectControlKind } from './controlDispatcher';
+import {
+  blockingValidationErrors,
+  collectValidationErrors,
+  errorMentionsField,
+  fieldIsSatisfied,
+  fillField,
+  findFieldElement,
+} from './filler';
 import { detectApplicationForm, detectWorkflowStage, hasMeaningfulValue } from './formDetector';
 import {
   clickControl,
@@ -21,7 +30,8 @@ import {
   getAutomationPrefs,
   isOriginAuthorized,
 } from '../shared/backend';
-import { installUserControlGuards, isAutomationBusy } from './userControl';
+import { installUserControlGuards, isAutomationBusy, wasManuallyEdited } from './userControl';
+import { ensureMissingExperienceRecords } from './experienceReconcile';
 
 const MAX_LOOPS = 12;
 const MAX_PAGES = 10;
@@ -47,6 +57,7 @@ let pendingManualStart = false;
 let resumeAdvanceClicked = false;
 let sessionGeneration = 0;
 let navRetries = 0;
+let lastNavErrorSignature = '';
 let watchTimer: number | undefined;
 let session: SessionPayload = {
   sessionId: `sess_${Date.now()}`,
@@ -246,6 +257,7 @@ async function resolveFields(fields: ScannedField[], job: { company: string; tit
         visibility: field.visibility,
         enabled: field.enabled,
         validation_status: field.validation_status,
+        manual_edit: wasManuallyEdited(field.field_id),
       })),
       job_text: job.text,
       company_name: job.company,
@@ -435,6 +447,7 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
         return;
       }
       setStatus({ state: 'SCANNING_FIELDS', currentAction: 'Scanning application fields' });
+      await ensureMissingExperienceRecords(document);
       const fields = answerableFields();
       setStatus({ detectedFields: fields.length, progress: Math.min(90, 10 + page * 10 + loop * 5) });
       await persist('SCANNING_FIELDS');
@@ -459,11 +472,19 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
           return;
         }
         const decision = decisions.find((item) => item.field_id === field.field_id);
+        const currentErrors = collectValidationErrors(document);
+        const fieldInvalid = field.validation_status === 'invalid' || errorMentionsField(currentErrors, field);
+        const decisionWantsChange = Boolean(
+          decision?.predicted_answer &&
+            decision.source !== 'existing_value' &&
+            field.current_value.trim() !== decision.predicted_answer.trim(),
+        );
         if (
           decision?.validation_status !== 'clear_optional' &&
           hasMeaningfulValue(field.current_value) &&
           fieldIsSatisfied(document, field) &&
-          field.validation_status !== 'invalid'
+          !fieldInvalid &&
+          !decisionWantsChange
         ) {
           completedFields += 1;
           continue;
@@ -471,19 +492,38 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
         if (!decision) {
           continue;
         }
-        const filled = await fillField(document, field, decision);
+        const workingField = fieldInvalid ? { ...field, validation_status: 'invalid' } : field;
+        const filled = await fillField(document, workingField, decision);
+        const el = findFieldElement(document, field);
+        const verified = filled && fieldIsSatisfied(document, workingField, decision.predicted_answer || '');
+        recordFieldDiagnostic({
+          detectedQuestion: field.question_text,
+          predictedCategory: decision.category,
+          answerSource: decision.source,
+          controlType: el ? detectControlKind(el) : field.field_type,
+          interactionAction: decision.predicted_answer ? 'fill' : 'skip',
+          verification: verified ? 'successful' : 'unsuccessful',
+          failureReason: verified
+            ? ''
+            : decision.abstained
+              ? 'No verified answer was available'
+              : 'The website did not accept the selected value',
+        });
         if (filled) {
           completedFields += 1;
         }
       }
       setStatus({ completedFields, state: 'VALIDATING_FIELDS', currentAction: 'Validating fields' });
-      const errors = collectValidationErrors(document);
+      const errors = blockingValidationErrors(document);
       const rescanned = answerableFields();
       const emptyRequired = rescanned.filter(
-        (field) => field.required && (!hasMeaningfulValue(field.current_value) || !fieldIsSatisfied(document, field)),
+        (field) =>
+          (field.required || errorMentionsField(errors, field)) &&
+          (!hasMeaningfulValue(field.current_value) || !fieldIsSatisfied(document, field) || field.validation_status === 'invalid'),
       );
       if (errors.length === 0 && unresolvedRequired.length === 0 && emptyRequired.length === 0) {
         navRetries = 0;
+        lastNavErrorSignature = '';
         break;
       }
       if (errors.length > 0 && loop >= 2) {
@@ -562,11 +602,26 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
         running = false;
         return;
       }
+      const errors = blockingValidationErrors(document);
       const pendingRequired = answerableFields().filter(
-        (field) => field.required && (!hasMeaningfulValue(field.current_value) || !fieldIsSatisfied(document, field)),
+        (field) =>
+          (field.required || errorMentionsField(errors, field)) &&
+          (!hasMeaningfulValue(field.current_value) ||
+            !fieldIsSatisfied(document, field) ||
+            field.validation_status === 'invalid' ||
+            errorMentionsField(errors, field)),
       );
-      const errors = collectValidationErrors(document);
+      const errorSignature = [...pendingRequired.map((field) => field.question_text), ...errors].sort().join('|');
       if (pendingRequired.length > 0 || errors.length > 0) {
+        if (errorSignature && errorSignature === lastNavErrorSignature) {
+          setPausedStatus({
+            currentAction: 'Stopped navigation until required fields are valid',
+            lastError: [...pendingRequired.map((field) => field.question_text), ...errors].join(', '),
+          });
+          running = false;
+          return;
+        }
+        lastNavErrorSignature = errorSignature;
         navRetries += 1;
         if (navRetries > MAX_NAV_RETRIES) {
           setPausedStatus({
@@ -583,6 +638,7 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
         });
         continue;
       }
+      lastNavErrorSignature = '';
       if (stopped || paused || generation !== sessionGeneration) {
         running = false;
         return;

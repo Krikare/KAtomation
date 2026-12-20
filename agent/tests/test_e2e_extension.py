@@ -692,3 +692,154 @@ def test_incomplete_required_fields_prevent_navigation(tmp_path: Path) -> None:
             assert state["clicks"] == "0"
     finally:
         _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_proofpoint_my_information_live_controls(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={
+                **PROFILE,
+                "personal": {
+                    **PROFILE["personal"],
+                    "email": "ada.lovelace@example.com",
+                    "last_name": "Lovelace",
+                },
+                "application": {
+                    "career_status": "fresher",
+                    "previously_worked_for_employer": "no",
+                    "former_employee": "no",
+                    "preferred_job_source": "Company Careers Site",
+                    "phone_device_type": "Mobile",
+                    "phone_extension": "",
+                },
+                "automation": {"automatic_application": True, "automatic_submission": False},
+            },
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_proofpoint_info/index.html")
+            page.wait_for_function(
+                """() => document.getElementById('emailAddress--emailAddress')?.value === 'ada.lovelace@example.com'
+                  && document.getElementById('legalNameSection_lastName')?.value === 'Lovelace'
+                  && document.querySelector('[data-automation-id="phone-device-type"]')?.textContent === 'Mobile'
+                  && document.getElementById('source--source')?.dataset.selected === 'Careers Website'
+                  && document.querySelector('input[name="previousWorker"][value="false"]')?.checked === true""",
+                timeout=20000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  email: document.getElementById('emailAddress--emailAddress')?.value || '',
+                  lastName: document.getElementById('legalNameSection_lastName')?.value || '',
+                  device: document.querySelector('[data-automation-id="phone-device-type"]')?.textContent || '',
+                  source: document.getElementById('source--source')?.dataset.selected || '',
+                  previousNo: document.querySelector('input[name="previousWorker"][value="false"]')?.checked || false,
+                  previousYes: document.querySelector('input[name="previousWorker"][value="true"]')?.checked || false,
+                  clicks: document.getElementById('nav-clicks')?.textContent || '0',
+                  page: document.getElementById('page-state')?.textContent || '',
+                  errorsHidden: document.getElementById('error-summary')?.hidden ?? true,
+                })"""
+            )
+            context.close()
+            assert evidence["email"] == "ada.lovelace@example.com"
+            assert evidence["lastName"] == "Lovelace"
+            assert evidence["device"] == "Mobile"
+            assert evidence["source"] == "Careers Website"
+            assert evidence["previousNo"] is True
+            assert evidence["previousYes"] is False
+            assert evidence["page"] in {"info", "continued"}
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_prefilled_data_reconciliation_and_experience_pages(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={
+                **PROFILE,
+                "employment": [
+                    {
+                        "id": "emp_1",
+                        "company": "Northwind Labs",
+                        "job_title": "Software Engineer",
+                        "employment_type": "full_time",
+                        "start_date": "2021-01",
+                        "currently_working": True,
+                        "responsibilities": "Parser generated description for Northwind.",
+                        "preferred_description": "Developed verified Python services.",
+                    },
+                    {
+                        "id": "emp_2",
+                        "company": "Analytical Engines",
+                        "job_title": "Research Intern",
+                        "employment_type": "internship",
+                        "start_date": "2020-01",
+                        "end_date": "2020-06",
+                        "preferred_description": "Assisted with verified research experiments.",
+                    },
+                ],
+                "education": [
+                    {
+                        "id": "edu_1",
+                        "institution": "University of London",
+                        "degree": "BSc",
+                        "specialization": "Computer Science",
+                        "graduation_year": "2021",
+                        "cgpa": "3.9",
+                    }
+                ],
+                "automation": {"automatic_application": True, "automatic_submission": False},
+            },
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_reconcile/index.html")
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'review'
+                  && document.getElementById('last_name')?.value === 'Lovelace'
+                  && document.getElementById('email')?.value === 'ada.lovelace@example.com'
+                  && document.getElementById('first_name')?.value === 'Ada'
+                  && document.getElementById('city')?.value === 'London'""",
+                timeout=30000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  last: document.getElementById('last_name')?.value || '',
+                  email: document.getElementById('email')?.value || '',
+                  first: document.getElementById('first_name')?.value || '',
+                  city: document.getElementById('city')?.value || '',
+                  jobs: document.querySelectorAll('.experience-entry').length,
+                  descriptions: [...document.querySelectorAll('.description')].map((el) => el.value),
+                  school: document.querySelector('.school')?.value || '',
+                  degree: document.querySelector('.degree')?.value || '',
+                  page: document.getElementById('page-state')?.textContent || '',
+                })"""
+            )
+            context.close()
+            assert evidence["last"] == "Lovelace"
+            assert evidence["email"] == "ada.lovelace@example.com"
+            assert evidence["first"] == "Ada"
+            assert evidence["city"] == "London"
+            assert evidence["jobs"] == 2
+            assert evidence["descriptions"][0] == "Developed verified Python services."
+            assert evidence["descriptions"][1] == "Assisted with verified research experiments."
+            assert evidence["school"] == "University of London"
+            assert evidence["degree"] == "BSc"
+            assert evidence["page"] == "review"
+    finally:
+        _stop_servers(backend, site)

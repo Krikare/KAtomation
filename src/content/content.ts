@@ -11,6 +11,7 @@ import {
   stopAutomation,
   watchApplicationForm,
 } from '../automation/controller';
+import { listSessionCorrections } from '../automation/userControl';
 import type {
   ExtensionMessage,
   ExtensionMessageResponse,
@@ -150,6 +151,11 @@ chrome.runtime.onMessage.addListener(
 
       if (message.type === 'GET_AUTOMATION_STATUS') {
         sendResponse({ ok: true, automation: getAutomationStatus() });
+        return false;
+      }
+
+      if (message.type === 'GET_SESSION_CORRECTIONS') {
+        sendResponse({ ok: true, corrections: listSessionCorrections() });
         return false;
       }
 

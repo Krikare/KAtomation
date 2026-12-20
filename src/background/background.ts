@@ -265,6 +265,7 @@ async function forwardTabAutomationCommand(
     {
       type:
         | 'GET_AUTOMATION_STATUS'
+        | 'GET_SESSION_CORRECTIONS'
         | 'PAUSE_AUTOMATION'
         | 'STOP_AUTOMATION'
         | 'START_AUTOMATION'
@@ -731,6 +732,7 @@ chrome.runtime.onMessage.addListener(
 
     if (
       message.type === 'GET_AUTOMATION_STATUS' ||
+      message.type === 'GET_SESSION_CORRECTIONS' ||
       message.type === 'PAUSE_AUTOMATION' ||
       message.type === 'STOP_AUTOMATION' ||
       message.type === 'START_AUTOMATION' ||

@@ -1,6 +1,14 @@
 const editedFields = new Set<string>();
+const sessionCorrections = new Map<string, SessionCorrection>();
 let installed = false;
 let automationBusy = false;
+
+export interface SessionCorrection {
+  fieldId: string;
+  question: string;
+  value: string;
+  sectionContext: string;
+}
 
 function fieldKey(el: Element): string {
   return el.getAttribute('id') || el.getAttribute('name') || el.getAttribute('data-automation-id') || '';
@@ -19,6 +27,23 @@ export function markFieldEdited(el: Element): void {
   if (key) {
     editedFields.add(key);
   }
+  const input = el as HTMLInputElement;
+  const value = (input.value || el.textContent || '').trim();
+  const question =
+    el.getAttribute('aria-label') ||
+    el.closest('label')?.textContent ||
+    el.ownerDocument.querySelector(`label[for="${key}"]`)?.textContent ||
+    key;
+  sessionCorrections.set(key || question, {
+    fieldId: key,
+    question: (question || '').replace(/\s+/g, ' ').trim(),
+    value,
+    sectionContext: el.closest('[data-automation-id*="workExperience"], [data-automation-id*="education"], section')?.textContent?.slice(0, 120) || '',
+  });
+}
+
+export function listSessionCorrections(): SessionCorrection[] {
+  return Array.from(sessionCorrections.values()).filter((item) => item.value);
 }
 
 export function wasManuallyEdited(fieldId: string, el?: Element | null): boolean {
@@ -60,6 +85,7 @@ export function installUserControlGuards(doc: Document = document): void {
 
 export function resetUserControlForTests(): void {
   editedFields.clear();
+  sessionCorrections.clear();
   installed = false;
   automationBusy = false;
 }

@@ -24,7 +24,8 @@ const SOURCE_EQUIVALENTS = [
   'company career site',
 ];
 
-const PLACEHOLDER = /^(select|select\.\.\.|choose|choose\.\.\.|search|type to search|--|-|n\/a)?$/i;
+const PLACEHOLDER =
+  /^(select|select\.\.\.|select one|choose|choose\.\.\.|search|type to search|--|-|n\/a|0 items selected)?$/i;
 
 function textOf(el: Element | null | undefined): string {
   return (el?.textContent || '').replace(/\s+/g, ' ').trim();
@@ -56,6 +57,7 @@ function visible(el: Element): boolean {
 function dispatch(el: Element): void {
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
+  el.dispatchEvent(new Event('blur', { bubbles: true }));
 }
 
 function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
@@ -113,8 +115,9 @@ function questionLooksLikeDropdown(el: Element): boolean {
   const label = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('placeholder') || ''} ${el.id || ''} ${el.getAttribute('name') || ''}`;
   const wrapping = el.closest('label')?.textContent || '';
   const nearby = el.closest('div,fieldset,section')?.querySelector('label, legend, [data-automation-id="formLabel"]')?.textContent || '';
-  return /how did you hear|source|country phone code|device type|previously worked|former employee/i.test(
-    `${label} ${wrapping} ${nearby}`,
+  const automation = `${el.getAttribute('data-automation-id') || ''} ${el.id || ''} ${el.closest('[data-automation-id^="formField-"]')?.getAttribute('data-automation-id') || ''}`;
+  return /how did you hear|source|country phone code|device type|previously worked|former employee|phone-device-type|selectinput/i.test(
+    `${label} ${wrapping} ${nearby} ${automation}`,
   );
 }
 
@@ -143,6 +146,7 @@ export function detectControlKind(el: Element): ControlKind {
   const autocomplete = (el.getAttribute('aria-autocomplete') || '').toLowerCase();
   const widget = `${el.getAttribute('data-automation-id') || ''} ${el.getAttribute('data-uxi-widget-type') || ''} ${el.closest('[data-uxi-widget-type]')?.getAttribute('data-uxi-widget-type') || ''}`.toLowerCase();
   const listbox = nearbyListbox(el);
+  const buttonText = textOf(el);
   const looksDropdown =
     role === 'combobox' ||
     role === 'listbox' ||
@@ -151,18 +155,24 @@ export function detectControlKind(el: Element): ControlKind {
     hasPopup === 'tree' ||
     autocomplete === 'list' ||
     autocomplete === 'both' ||
-    /select|dropdown|combobox|multiselect|prompt|selectinput/.test(widget) ||
+    /select|dropdown|combobox|multiselect|prompt|selectinput|phone-device-type|phonetype/.test(widget) ||
     Boolean(listbox) ||
-    (el instanceof HTMLInputElement && questionLooksLikeDropdown(el) && Boolean(listbox || el.readOnly));
+    (el instanceof HTMLInputElement && questionLooksLikeDropdown(el)) ||
+    (el.tagName.toLowerCase() === 'button' &&
+      (questionLooksLikeDropdown(el) || PLACEHOLDER.test(buttonText) || /select one/i.test(buttonText)));
 
   if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && (el.readOnly || el.disabled) && !looksDropdown) {
     return 'readonly';
   }
 
   if (looksDropdown) {
+    const formField = el.closest('[data-automation-id^="formField-"]');
     const hierarchical =
-      Boolean(el.ownerDocument.querySelector('[role="tree"], [data-category], [aria-haspopup="tree"]')) ||
-      Boolean(listbox?.querySelector('[data-category], [aria-haspopup="true"], [role="treeitem"]'));
+      Boolean(listbox?.querySelector('[data-category], [aria-haspopup="true"], [role="treeitem"]')) ||
+      Boolean(formField?.querySelector('[role="tree"], [data-category], [aria-haspopup="tree"]')) ||
+      /source|how did you hear/i.test(
+        `${el.id || ''} ${el.getAttribute('data-automation-id') || ''} ${formField?.textContent || ''}`,
+      );
     if (el instanceof HTMLInputElement && !el.readOnly) {
       return 'searchable-dropdown';
     }
@@ -184,7 +194,7 @@ export function detectControlKind(el: Element): ControlKind {
 function optionNodes(doc: Document): HTMLElement[] {
   return Array.from(
     doc.querySelectorAll(
-      '[role="option"], [role="treeitem"], [data-automation-id="promptOption"], [data-automation-id*="promptOption"], [role="listbox"] li, [role="menu"] [role="menuitem"], .select-option',
+      '[role="option"], [role="treeitem"], [data-automation-id="promptOption"], [data-automation-id*="promptOption"], [data-automation-id="menuItem"], [role="listbox"] li, [role="menu"] [role="menuitem"], .select-option',
     ),
   ).filter(visible) as HTMLElement[];
 }
@@ -204,6 +214,35 @@ async function waitForOptions(doc: Document, timeoutMs = 1600, previous: string[
 
 function optionLabel(el: Element): string {
   return textOf(el) || el.getAttribute('aria-label') || '';
+}
+
+function optionClickTarget(el: HTMLElement): HTMLElement {
+  return (
+    (el.querySelector('[data-automation-id="promptOption"], [data-automation-id*="promptOption"]') as HTMLElement | null) ||
+    el
+  );
+}
+
+function workdayPromptSelection(el: Element): string {
+  const formField = el.closest('[data-automation-id^="formField-"], [data-automation-id="multiselectInputContainer"]') || el.parentElement;
+  if (!formField) {
+    return '';
+  }
+  const selected = Array.from(
+    formField.querySelectorAll(
+      '[data-automation-id="selectedItem"], [data-automation-id*="selectedItem"], [data-automation-id="promptAriaInstruction"]',
+    ),
+  )
+    .map((node) => textOf(node))
+    .filter((text) => text && !PLACEHOLDER.test(text) && !/items selected/i.test(text));
+  if (selected.length > 0) {
+    return selected[0] || '';
+  }
+  const nearby = textOf(formField);
+  if (/0 items selected/i.test(nearby)) {
+    return '';
+  }
+  return '';
 }
 
 function isCategoryOption(el: HTMLElement): boolean {
@@ -373,7 +412,7 @@ async function fillDropdown(doc: Document, el: Element, value: string, searchabl
   if (!match) {
     return false;
   }
-  match.click();
+  optionClickTarget(match).click();
   await new Promise((resolve) => setTimeout(resolve, 80));
   const optionText = optionLabel(match);
   if (el instanceof HTMLInputElement) {
@@ -452,6 +491,10 @@ export function readControlValue(el: Element): string {
     return selectedValue(el);
   }
   if (kind === 'custom-dropdown' || kind === 'searchable-dropdown' || kind === 'hierarchical-dropdown') {
+    const promptValue = workdayPromptSelection(el);
+    if (promptValue) {
+      return promptValue;
+    }
     if (el instanceof HTMLInputElement && el.dataset.selected) {
       return el.dataset.selected;
     }

@@ -107,6 +107,79 @@ def test_history_unconfirmed_without_confirmation(client: TestClient) -> None:
     assert response.json()["application"]["status"] == "UNCONFIRMED"
 
 
+def test_preferred_role_description_roundtrip(client: TestClient) -> None:
+    payload = {
+        "personal": {"first_name": "Ada", "last_name": "Lovelace", "email": "ada@example.com"},
+        "employment": [
+            {
+                "id": "emp_1",
+                "company": "Northwind Labs",
+                "job_title": "Software Engineer",
+                "employment_type": "full_time",
+                "responsibilities": "Parser text",
+                "resume_description": "Parser text",
+                "preferred_description": "Developed verified Python services.",
+                "location": "London",
+            }
+        ],
+        "education": [
+            {
+                "id": "edu_1",
+                "institution": "University of London",
+                "degree": "BSc",
+                "graduation_status": "Graduated",
+                "cgpa": "3.9",
+            }
+        ],
+    }
+    saved = client.put("/v1/profile", json=payload)
+    assert saved.status_code == 200
+    loaded = client.get("/v1/profile").json()
+    assert loaded["employment"][0]["preferred_description"] == "Developed verified Python services."
+    assert loaded["education"][0]["graduation_status"] == "Graduated"
+
+
+def test_save_correction_updates_preferred_description_without_training_personal_answers(client: TestClient) -> None:
+    client.put(
+        "/v1/profile",
+        json={
+            "personal": {"first_name": "Ada", "last_name": "Lovelace", "email": "ada@example.com"},
+            "employment": [
+                {
+                    "id": "emp_1",
+                    "company": "Northwind Labs",
+                    "job_title": "Software Engineer",
+                    "preferred_description": "",
+                }
+            ],
+        },
+    )
+    saved = client.post(
+        "/v1/corrections/save",
+        json={
+            "question": "Role Description",
+            "category": "employment_responsibilities",
+            "answer": "Developed verified Python services.",
+            "persist": "preference",
+            "company": "Work Experience 1 | Northwind Labs",
+        },
+    )
+    assert saved.status_code == 200
+    profile = client.get("/v1/profile").json()
+    assert profile["employment"][0]["preferred_description"] == "Developed verified Python services."
+    identity = client.post(
+        "/v1/corrections/save",
+        json={
+            "question": "Family Name",
+            "category": "last_name",
+            "answer": "Peddala",
+            "persist": "preference",
+        },
+    )
+    assert identity.status_code == 200
+    assert client.get("/v1/profile").json()["personal"]["last_name"] == "Peddala"
+
+
 def test_duplicate_detection(client: TestClient) -> None:
     body = {
         "company_name": "Acme",

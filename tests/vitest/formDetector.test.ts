@@ -69,6 +69,8 @@ describe('application form detection', () => {
   it('treats placeholder dropdown text as unanswered', () => {
     expect(hasMeaningfulValue('')).toBe(false);
     expect(hasMeaningfulValue('Select')).toBe(false);
+    expect(hasMeaningfulValue('Select One')).toBe(false);
+    expect(hasMeaningfulValue('0 items selected')).toBe(false);
     expect(hasMeaningfulValue('Ada')).toBe(true);
   });
 });

@@ -106,6 +106,7 @@ class ProfileService:
                         "specialization": item.get("specialization") or "",
                         "start_date": item.get("startYear") or "",
                         "graduation_year": item.get("graduationYear") or "",
+                        "graduation_status": item.get("graduationStatus") or "",
                         "cgpa": item.get("cgpa") or "",
                     }
                 )
@@ -121,6 +122,9 @@ class ProfileService:
                         "end_date": item.get("endDate") or "",
                         "currently_working": bool(item.get("currentlyWorking")),
                         "responsibilities": item.get("responsibilities") or "",
+                        "resume_description": item.get("resumeDescription") or item.get("responsibilities") or "",
+                        "preferred_description": item.get("preferredDescription") or "",
+                        "location": item.get("location") or "",
                     }
                 )
         return self.save(UserProfile.model_validate(current.model_dump()))

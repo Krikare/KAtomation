@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -15,6 +16,7 @@ from app.ml.categories import (
     UNKNOWN_LABEL,
 )
 from app.ml.inference import QuestionClassifier
+from app.ml.intent import extract_question_intent
 from app.profile.models import UserProfile
 from app.reasoning.dates import detect_date_format, format_date, parse_partial_date
 from app.reasoning.experience import experience_band, relevant_years, total_months, total_years
@@ -27,6 +29,17 @@ from app.reasoning.options import (
     sponsorship_option,
 )
 from app.reasoning.precedence import choose_value
+from app.reasoning.reconcile import (
+    EDUCATION_CATEGORIES,
+    EMPLOYMENT_CATEGORIES,
+    IDENTITY_CATEGORIES,
+    education_value,
+    employment_value,
+    match_education_record,
+    match_employment_record,
+    section_facts,
+    values_equivalent,
+)
 from app.reasoning.templates import build_open_ended
 from app.resume.models import ParsedResume
 from app.storage.db import Database
@@ -43,6 +56,7 @@ class FieldInput(BaseModel):
     visibility: bool = True
     enabled: bool = True
     validation_status: str = ""
+    manual_edit: bool = False
 
 
 class AnswerDecision(BaseModel):
@@ -78,6 +92,28 @@ def _previous_job(profile: UserProfile):
 
 
 NON_EMPLOYEE_TYPES = {"internship", "intern", "project", "academic", "volunteer", "freelance"}
+EMAIL_RE = re.compile(r"^[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}$", re.I)
+PLACEHOLDER_VALUES = {
+    "select",
+    "select...",
+    "select one",
+    "choose",
+    "choose...",
+    "--",
+    "-",
+    "n/a",
+    "search",
+    "type to search",
+    "0 items selected",
+}
+
+
+def is_placeholder_value(value: str) -> bool:
+    return (value or "").strip().lower() in PLACEHOLDER_VALUES
+
+
+def is_valid_email(value: str) -> bool:
+    return bool(EMAIL_RE.match((value or "").strip()))
 
 
 def _is_employee_record(record) -> bool:
@@ -340,21 +376,32 @@ class AnswerResolver:
         job: JobAnalysis | None = None,
         overrides: dict[str, str] | None = None,
         sibling_categories: set[str] | None = None,
+        sibling_fields: list[FieldInput] | None = None,
+        section_employment: dict[str, Any] | None = None,
+        section_education: dict[str, Any] | None = None,
+        employment_sections: set[str] | None = None,
+        education_sections: set[str] | None = None,
     ) -> AnswerDecision:
         overrides = overrides or {}
         sibling_categories = sibling_categories or set()
+        sibling_fields = sibling_fields or []
+        section_employment = section_employment or {}
+        section_education = section_education or {}
+        employment_sections = employment_sections or set()
+        education_sections = education_sections or set()
         evidence: list[str] = []
 
         existing = (field.current_value or "").strip()
-        placeholder = existing.lower() in {"select", "select...", "choose", "choose...", "--", "-", "n/a"}
-        if existing and not placeholder and field.validation_status != "invalid":
+        placeholder = is_placeholder_value(existing)
+
+        if field.manual_edit and existing and not placeholder:
             return AnswerDecision(
                 field_id=field.field_id,
-                category="existing_value",
+                category="manual_edit",
                 predicted_answer=existing,
-                source="existing_value",
+                source="manual_edit",
                 confidence=1.0,
-                supporting_evidence=["Preserved the value already populated on the application form."],
+                supporting_evidence=["Preserved the user's manual correction for this application session."],
                 validation_status="preserved",
                 requires_user_input=False,
                 abstained=False,
@@ -370,6 +417,9 @@ class AnswerResolver:
 
         category = UNKNOWN_LABEL
         confidence = 0.0
+        intent = extract_question_intent(field.question_text)
+        if intent and intent != field.question_text.strip():
+            evidence.append("question_intent")
         if self.classifier is not None:
             prediction = self.classifier.predict_one(field.question_text, field.section_context)
             category = prediction.category
@@ -380,6 +430,19 @@ class AnswerResolver:
                 category = UNKNOWN_LABEL
         else:
             evidence.append("classifier_unavailable")
+
+        if category == UNKNOWN_LABEL and existing and not placeholder and field.validation_status != "invalid":
+            return AnswerDecision(
+                field_id=field.field_id,
+                category="existing_value",
+                predicted_answer=existing,
+                source="existing_value",
+                confidence=1.0,
+                supporting_evidence=["Preserved portal data because no verified category was available."],
+                validation_status="preserved",
+                requires_user_input=False,
+                abstained=False,
+            )
 
         if category == UNKNOWN_LABEL:
             return AnswerDecision(
@@ -407,7 +470,7 @@ class AnswerResolver:
                 abstained=True,
             )
 
-        if category in OPEN_ENDED_CATEGORIES:
+        if category in OPEN_ENDED_CATEGORIES and category != "employment_responsibilities":
             generated = build_open_ended(category, profile, resume, job)
             if not generated:
                 return AnswerDecision(
@@ -423,6 +486,15 @@ class AnswerResolver:
                 )
             return self._finalize(field, category, generated, "template", confidence, evidence)
 
+        facts = section_facts(sibling_fields or [field], field.section_context, self.classifier)
+        section_key = field.section_context or field.field_id
+        matched_employment = section_employment.get(section_key)
+        matched_education = section_education.get(section_key)
+        if matched_employment:
+            evidence.append(f"matched_employment:{matched_employment.id}")
+        if matched_education:
+            evidence.append(f"matched_education:{matched_education.id}")
+
         profile_value = _profile_value(
             category,
             profile,
@@ -431,6 +503,12 @@ class AnswerResolver:
             field.field_type,
             separate_country_code="phone_country_code" in sibling_categories,
         )
+        if section_key in employment_sections and category in EMPLOYMENT_CATEGORIES:
+            profile_value = employment_value(matched_employment, category) if matched_employment else ""
+        if section_key in education_sections and category in EDUCATION_CATEGORIES:
+            profile_value = education_value(matched_education, category) if matched_education else ""
+        if category == "employment_responsibilities" and not profile_value and section_key not in employment_sections:
+            profile_value = build_open_ended(category, profile, resume, job) or ""
         resume_value = _resume_value(category, resume)
         if category in {"phone_number", "phone_country_code", "phone_extension", "phone_device_type", "email", "first_name", "last_name"}:
             resume_value = ""
@@ -468,7 +546,31 @@ class AnswerResolver:
             else:
                 value = profile.application.preferred_job_source or value
 
+        if category == "email" and value and not is_valid_email(value):
+            return AnswerDecision(
+                field_id=field.field_id,
+                category=category,
+                predicted_answer=None,
+                source=source,
+                confidence=confidence,
+                supporting_evidence=evidence + ["Verified profile email failed format validation."],
+                validation_status="unresolved",
+                requires_user_input=True,
+                abstained=True,
+            )
         if not value:
+            if existing and not placeholder and field.validation_status != "invalid":
+                return AnswerDecision(
+                    field_id=field.field_id,
+                    category=category,
+                    predicted_answer=existing,
+                    source="existing_value",
+                    confidence=confidence,
+                    supporting_evidence=evidence + ["Preserved portal data because no verified value was available."],
+                    validation_status="preserved",
+                    requires_user_input=False,
+                    abstained=False,
+                )
             return AnswerDecision(
                 field_id=field.field_id,
                 category=category,
@@ -480,6 +582,26 @@ class AnswerResolver:
                 requires_user_input=field.required,
                 abstained=True,
             )
+        if existing and not placeholder and values_equivalent(category, existing, value) and field.validation_status != "invalid":
+            return AnswerDecision(
+                field_id=field.field_id,
+                category=category,
+                predicted_answer=existing,
+                source="existing_value",
+                confidence=1.0,
+                supporting_evidence=evidence + ["Portal value already matches the verified answer."],
+                validation_status="preserved",
+                requires_user_input=False,
+                abstained=False,
+            )
+        if existing and not placeholder and not values_equivalent(category, existing, value):
+            evidence.append("corrected_portal_value")
+            if category in IDENTITY_CATEGORIES:
+                evidence.append("identity_reconciliation")
+            if category in EMPLOYMENT_CATEGORIES:
+                evidence.append("employment_reconciliation")
+            if category in EDUCATION_CATEGORIES:
+                evidence.append("education_reconciliation")
         return self._finalize(field, category, value, source if source != "none" else "profile", confidence, evidence)
 
     def _finalize(
@@ -546,7 +668,88 @@ class AnswerResolver:
                     ruled = prediction.category
             if ruled:
                 sibling_categories.add(ruled)
+        used_employment_ids: set[str] = set()
+        used_education_ids: set[str] = set()
+        section_employment: dict[str, Any] = {}
+        section_education: dict[str, Any] = {}
+        employment_sections: set[str] = set()
+        education_sections: set[str] = set()
+        section_facts_by_key: dict[str, dict[str, str]] = {}
+        sections = []
+        for field in fields:
+            key = field.section_context or field.field_id
+            if key not in sections:
+                sections.append(key)
+        for section in sections:
+            section_fields = [item for item in fields if (item.section_context or item.field_id) == section]
+            facts = section_facts(section_fields, section_fields[0].section_context if section_fields else "", self.classifier)
+            section_facts_by_key[section] = facts
+            section_text = (section_fields[0].section_context if section_fields else section).lower()
+            if any(token in section_text for token in ("experience", "employment", "work history")) or any(
+                (item.question_text or "").lower() in {"company", "job title", "role description"} for item in section_fields
+            ):
+                employment_sections.add(section)
+                matched = match_employment_record(
+                    profile,
+                    company=facts.get("current_company") or "",
+                    title=facts.get("current_job_title") or "",
+                    start_date=facts.get("employment_start_date") or "",
+                    end_date=facts.get("employment_end_date") or "",
+                    employment_type=facts.get("employment_type") or "",
+                    used_ids=used_employment_ids,
+                )
+                if matched:
+                    section_employment[section] = matched
+                    if matched.id:
+                        used_employment_ids.add(matched.id)
+            if "education" in section_text or any(
+                token in (item.question_text or "").lower() for item in section_fields for token in ("school", "university", "degree")
+            ):
+                education_sections.add(section)
+                matched_edu = match_education_record(
+                    profile,
+                    institution=facts.get("university") or facts.get("college") or "",
+                    degree=facts.get("degree") or "",
+                    specialization=facts.get("specialization") or "",
+                    start_date=facts.get("education_start_date") or "",
+                    end_date=facts.get("education_end_date") or facts.get("graduation_year") or "",
+                    used_ids=used_education_ids,
+                )
+                if matched_edu:
+                    section_education[section] = matched_edu
+                    if matched_edu.id:
+                        used_education_ids.add(matched_edu.id)
+        unmatched_employment = [section for section in sections if section in employment_sections and section not in section_employment]
+        unused_employment = [record for record in profile.employment if not record.id or record.id not in used_employment_ids]
+        if len(unmatched_employment) == 1 and len(unused_employment) == 1:
+            facts = section_facts_by_key.get(unmatched_employment[0], {})
+            company = facts.get("current_company") or ""
+            title = facts.get("current_job_title") or ""
+            if (not company and not title) or len(employment_sections) == 1:
+                section_employment[unmatched_employment[0]] = unused_employment[0]
+                if unused_employment[0].id:
+                    used_employment_ids.add(unused_employment[0].id)
+        unmatched_education = [section for section in sections if section in education_sections and section not in section_education]
+        unused_education = [record for record in profile.education if not record.id or record.id not in used_education_ids]
+        if len(unmatched_education) == 1 and len(unused_education) == 1:
+            facts = section_facts_by_key.get(unmatched_education[0], {})
+            institution = facts.get("university") or facts.get("college") or ""
+            degree = facts.get("degree") or ""
+            if (not institution and not degree) or len(education_sections) == 1:
+                section_education[unmatched_education[0]] = unused_education[0]
         return [
-            self.resolve_field(field, profile, resume, job, overrides, sibling_categories)
+            self.resolve_field(
+                field,
+                profile,
+                resume,
+                job,
+                overrides,
+                sibling_categories,
+                fields,
+                section_employment,
+                section_education,
+                employment_sections,
+                education_sections,
+            )
             for field in fields
         ]

@@ -1164,6 +1164,7 @@
       specialization: asString(item.specialization),
       startYear: asString(item.startYear),
       graduationYear: asString(item.graduationYear),
+      graduationStatus: asString(item.graduationStatus),
       cgpa: asString(item.cgpa)
     };
   }
@@ -1187,7 +1188,10 @@
       startDate: asString(item.startDate),
       endDate: currentlyWorking ? "" : asString(item.endDate),
       currentlyWorking,
-      responsibilities: asString(item.responsibilities)
+      responsibilities: asString(item.responsibilities),
+      resumeDescription: asString(item.resumeDescription),
+      preferredDescription: asString(item.preferredDescription),
+      location: asString(item.location)
     };
   }
   function normalizeWorkAuthorization(value) {
@@ -2111,7 +2115,7 @@
         });
         return true;
       }
-      if (message.type === "GET_AUTOMATION_STATUS" || message.type === "PAUSE_AUTOMATION" || message.type === "STOP_AUTOMATION" || message.type === "START_AUTOMATION" || message.type === "RESUME_AUTOMATION") {
+      if (message.type === "GET_AUTOMATION_STATUS" || message.type === "GET_SESSION_CORRECTIONS" || message.type === "PAUSE_AUTOMATION" || message.type === "STOP_AUTOMATION" || message.type === "START_AUTOMATION" || message.type === "RESUME_AUTOMATION") {
         void forwardTabAutomationCommand(message).then(sendResponse).catch((error) => {
           const messageText = formatErrorMessage(error, "Unable to reach the application tab");
           sendResponse({

@@ -52,6 +52,23 @@ def test_unknown_question_rejection() -> None:
     assert result.abstained or result.category == UNKNOWN_LABEL
 
 
+def test_proofpoint_previous_employment_intent_maps_deterministically() -> None:
+    from app.ml.intent import extract_question_intent
+    from app.ml.rules import match_rule
+
+    question = (
+        "Have you previously been employed by Proofpoint? "
+        "CURRENT EMPLOYEES: Please apply via your internal Workday account instead."
+    )
+    assert extract_question_intent(question) == "Have you previously been employed by Proofpoint?"
+    assert match_rule(question) == "previously_employed_here"
+    clf = QuestionClassifier.load()
+    result = clf.predict_one(question)
+    assert result.category == "previously_employed_here"
+    assert result.abstained is False
+    assert result.reason == "deterministic_rule"
+
+
 def test_section_context_name_disambiguation() -> None:
     clf = QuestionClassifier.load()
     edu = clf.predict_one("Name", "Education")

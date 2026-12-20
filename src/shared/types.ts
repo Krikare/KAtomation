@@ -36,6 +36,7 @@ export interface EducationRecord {
   specialization: string;
   startYear: string;
   graduationYear: string;
+  graduationStatus: string;
   cgpa: string;
 }
 
@@ -57,6 +58,9 @@ export interface EmploymentRecord {
   endDate: string;
   currentlyWorking: boolean;
   responsibilities: string;
+  resumeDescription: string;
+  preferredDescription: string;
+  location: string;
 }
 
 export interface ProfessionalLinks {
@@ -162,6 +166,7 @@ export type ExtensionMessage =
   | { type: 'AUTOFILL_WORKDAY_FIELDS' }
   | { type: 'EXECUTE_WORKDAY_FIELDS_AUTOFILL'; values: WorkdayBasicProfileValues }
   | { type: 'GET_AUTOMATION_STATUS' }
+  | { type: 'GET_SESSION_CORRECTIONS' }
   | { type: 'PAUSE_AUTOMATION' }
   | { type: 'STOP_AUTOMATION' }
   | { type: 'START_AUTOMATION' }
@@ -196,6 +201,7 @@ export type ExtensionMessageResponse =
   | { ok: true; connection: TabDiagnosticInfo }
   | { ok: true; automation: unknown; ack?: CommandAcknowledgement; connection?: TabDiagnosticInfo }
   | { ok: true; backend: unknown }
+  | { ok: true; corrections: Array<{ fieldId: string; question: string; value: string; sectionContext: string }> }
   | { ok: true; history: unknown }
   | { ok: true; token: string }
   | { ok: boolean; requestId: string; status: number; body: string; error?: string }

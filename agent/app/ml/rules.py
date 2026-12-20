@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from app.ml.intent import extract_question_intent
 from app.ml.normalize import normalize_text
 
 RULES: list[tuple[str, re.Pattern[str]]] = [
@@ -26,13 +27,19 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     ("last_name", re.compile(r"^(legal\s+)?(last|family)\s*name$|^surname$")),
     ("preferred_name", re.compile(r"preferred\s+name|nickname|name you go by")),
     ("full_name", re.compile(r"^(full|complete|legal)\s+name$|^your name$")),
-    ("email", re.compile(r"^(primary\s+)?e-?mail(\s+address)?$")),
+    ("email", re.compile(r"^(primary\s+)?e-?mail(\s+address)?\b")),
     ("phone_extension", re.compile(r"(phone|telephone|mobile|tel).{0,12}(ext|extension)|^(ext|extension)$|extension number")),
     ("phone_device_type", re.compile(r"(phone|telephone|mobile).{0,16}(device|type)|device type|phone type")),
     ("phone_country_code", re.compile(r"(phone|dial(ing)?|country|calling)\s*(country\s*)?code|isd code|country phone code")),
     ("phone_number", re.compile(r"^(phone|mobile|cell|telephone)(\s+number)?$|^contact number$")),
     ("how_did_you_hear", re.compile(r"how did you hear|how did you learn|source of (this )?application|job posting source|recruiting source|where did you (find|see|hear)")),
-    ("previously_employed_here", re.compile(r"previously (worked|employed)|former employee|worked (for|at) (us|this company|this employer)|worked for us before|prior employee|rehire|directly for this employer")),
+    ("previously_employed_here", re.compile(
+        r"previously (been )?(worked|employed)|previously been employed|"
+        r"ever (been )?(employed|worked)|been employed (here|by|with|at)|"
+        r"former employee|worked (for|at) (us|this company|this employer)|"
+        r"worked for us before|prior employee|rehire|directly for this employer|"
+        r"previous(ly)? employment|employed (here|with us) before"
+    )),
     ("address_line_2", re.compile(r"address\s*(line)?\s*2|apartment|suite|unit number")),
     ("address", re.compile(r"^(street\s+)?address(\s+line\s*1)?$|mailing address|home address")),
     ("city", re.compile(r"^(city|town)(\s+of residence)?$")),
@@ -51,10 +58,18 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     ("expected_salary", re.compile(r"expected salary|salary expectation|desired salary|expected ctc")),
     ("current_salary", re.compile(r"current salary|present salary|current ctc")),
     ("college", re.compile(r"\bcollege\b")),
-    ("university", re.compile(r"\buniversity\b|name of (the )?institution")),
+    ("university", re.compile(r"\buniversity\b|name of (the )?institution|^school$|school or university|institution name")),
     ("degree", re.compile(r"^degree|degree name|academic degree|academic credential")),
     ("specialization", re.compile(r"speciali[sz]ation|^major$|field of study")),
     ("graduation_year", re.compile(r"graduation year|year of graduation|year graduated")),
+    ("graduation_status", re.compile(r"graduation status|graduated|currently enrolled")),
+    ("cgpa", re.compile(r"\b(cgpa|gpa|grade point)\b")),
+    ("current_job_title", re.compile(r"^(job\s+)?title$|^role$|job title|position title")),
+    ("current_company", re.compile(r"^(company|employer)(\s+name)?$|company name")),
+    ("employment_responsibilities", re.compile(r"role description|job description|responsibilities|duties")),
+    ("employment_type", re.compile(r"employment type|job type|position type")),
+    ("employment_start_date", re.compile(r"^(from|start date|start year|from year)$")),
+    ("employment_end_date", re.compile(r"^(to|end date|end year|to year)$")),
     ("gender", re.compile(r"^gender$|gender identity|voluntary gender")),
     ("disability_status", re.compile(r"disability status|have a disability|disability self")),
     ("veteran_status", re.compile(r"veteran status|protected veteran|are you a veteran")),
@@ -68,8 +83,10 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
 
 
 def match_rule(question: str, section_context: str = "") -> str | None:
-    text = normalize_text(f"{section_context} {question}")
-    question_only = normalize_text(question)
+    intent = extract_question_intent(question)
+    text = normalize_text(f"{section_context} {intent or question}")
+    question_only = normalize_text(intent or question)
+    raw_question = normalize_text(question)
     if not text:
         return None
     if question_only in {"name"} or text.endswith(" name"):
@@ -77,7 +94,21 @@ def match_rule(question: str, section_context: str = "") -> str | None:
             return "university" if "college" not in text else "college"
         if any(token in text for token in ("employ", "company", "employer", "work history")):
             return "current_company"
+    section = normalize_text(section_context)
+    if section:
+        if any(token in section for token in ("education", "school", "university")):
+            if question_only in {"from", "start date", "start year", "from year"}:
+                return "education_start_date"
+            if question_only in {"to", "end date", "end year", "to year"}:
+                return "education_end_date"
+        if any(token in section for token in ("experience", "employment", "work history", "work experience")):
+            if question_only in {"from", "start date", "start year", "from year"}:
+                return "employment_start_date"
+            if question_only in {"to", "end date", "end year", "to year"}:
+                return "employment_end_date"
+            if question_only in {"location"}:
+                return "current_location"
     for category, pattern in RULES:
-        if pattern.search(question_only) or pattern.search(text):
+        if pattern.search(question_only) or pattern.search(text) or pattern.search(raw_question):
             return category
     return None

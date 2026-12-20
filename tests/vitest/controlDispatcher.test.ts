@@ -147,4 +147,64 @@ describe('universal field interaction dispatcher', () => {
     expect(yes.checked).toBe(false);
     expect(readControlValue(yes)).toBe('No');
   });
+
+  it('selects the actual Workday Mobile and Careers Site options', async () => {
+    document.body.innerHTML = `
+      <div data-automation-id="formField-phone-device-type">
+        <label>Phone Device Type*</label>
+        <button type="button" id="device" data-automation-id="phone-device-type">Select One</button>
+        <div id="device-menu" role="listbox" hidden>
+          <div role="option"><div data-automation-id="promptOption">Mobile</div></div>
+        </div>
+      </div>
+      <div data-automation-id="formField-source">
+        <label>How Did You Hear About Us?*</label>
+        <input id="source--source" data-uxi-widget-type="selectinput" />
+        <div id="source-selected">0 items selected</div>
+        <div id="source-menu" role="listbox" hidden>
+          <div role="option" data-category="website"><div data-automation-id="promptOption">Company Website</div></div>
+        </div>
+        <div id="source-nested" role="listbox" hidden>
+          <div role="option"><div data-automation-id="promptOption">Careers Website</div></div>
+        </div>
+      </div>
+    `;
+    const device = document.getElementById('device') as HTMLButtonElement;
+    const deviceMenu = document.getElementById('device-menu') as HTMLElement;
+    device.addEventListener('click', () => {
+      deviceMenu.hidden = false;
+    });
+    deviceMenu.addEventListener('click', (event) => {
+      const option = (event.target as HTMLElement).closest('[role="option"]');
+      if (!option) return;
+      device.textContent = option.textContent;
+      deviceMenu.hidden = true;
+    });
+    const source = document.getElementById('source--source') as HTMLInputElement;
+    const sourceMenu = document.getElementById('source-menu') as HTMLElement;
+    const nested = document.getElementById('source-nested') as HTMLElement;
+    source.addEventListener('click', () => {
+      sourceMenu.hidden = false;
+    });
+    sourceMenu.addEventListener('click', (event) => {
+      const option = (event.target as HTMLElement).closest('[role="option"]');
+      if (option?.getAttribute('data-category') === 'website') {
+        nested.hidden = false;
+      }
+    });
+    nested.addEventListener('click', (event) => {
+      const option = (event.target as HTMLElement).closest('[role="option"]');
+      if (!option) return;
+      source.dataset.selected = option.textContent || '';
+      document.getElementById('source-selected')!.innerHTML =
+        `<span data-automation-id="selectedItem">${option.textContent}</span>`;
+      sourceMenu.hidden = true;
+      nested.hidden = true;
+    });
+    expect(detectControlKind(device)).toBe('custom-dropdown');
+    expect(await interactWithControl(document, device, 'Mobile')).toBe(true);
+    expect(device.textContent).toBe('Mobile');
+    expect(await interactWithControl(document, source, 'Company Careers Site')).toBe(true);
+    expect(source.dataset.selected).toBe('Careers Website');
+  });
 });

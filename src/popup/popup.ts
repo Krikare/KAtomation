@@ -1,6 +1,7 @@
 import type { AutomationStatus } from '../shared/automationTypes';
 import { DEFAULT_AUTOMATION_STATUS } from '../shared/automationTypes';
 import {
+  backendJson,
   getAutomationPrefs,
   saveAutomationPrefs,
 } from '../shared/backend';
@@ -282,7 +283,64 @@ async function initPopup(): Promise<void> {
     refreshTabConnection(),
     refreshAutomation(),
     refreshHistory(),
+    refreshCorrections(),
   ]);
+}
+
+async function refreshCorrections(): Promise<void> {
+  const list = document.getElementById('correction-list');
+  if (!list) {
+    return;
+  }
+  try {
+    const response = (await chrome.runtime.sendMessage({
+      type: 'GET_SESSION_CORRECTIONS',
+    } satisfies ExtensionMessage)) as ExtensionMessageResponse | undefined;
+    const corrections = response && 'corrections' in response ? response.corrections : [];
+    if (!corrections.length) {
+      list.textContent = 'No manual corrections yet.';
+      return;
+    }
+    list.replaceChildren();
+    for (const correction of corrections) {
+      const row = document.createElement('div');
+      row.className = 'history-item';
+      const label = document.createElement('div');
+      label.textContent = `${correction.question}: saved for this session`;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-secondary';
+      button.textContent = 'Save as preference';
+      button.addEventListener('click', () => {
+        void backendJson('/v1/corrections/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question: correction.question,
+            answer: correction.value,
+            persist: 'preference',
+            category: /role description|responsibilities/i.test(correction.question)
+              ? 'employment_responsibilities'
+              : /family name|last name/i.test(correction.question)
+                ? 'last_name'
+                : /first name|given name/i.test(correction.question)
+                  ? 'first_name'
+                  : /email/i.test(correction.question)
+                    ? 'email'
+                    : '',
+            company: correction.sectionContext,
+          }),
+        }).then(() => {
+          button.textContent = 'Saved';
+          button.disabled = true;
+        });
+      });
+      row.append(label, button);
+      list.appendChild(row);
+    }
+  } catch {
+    list.textContent = 'Corrections unavailable until the application tab is connected.';
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

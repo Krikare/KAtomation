@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.knowledge.job_analysis import JobAnalysis, rank_texts
 from app.profile.models import UserProfile
+from app.reasoning.reconcile import preferred_role_description
 from app.resume.models import ParsedResume
 
 
@@ -31,7 +32,8 @@ def _best_project(profile: UserProfile, resume: ParsedResume | None, job: JobAna
 def _best_experience(profile: UserProfile, resume: ParsedResume | None, job: JobAnalysis | None) -> str:
     chunks: list[str] = []
     for item in profile.employment:
-        chunks.append(f"{item.job_title} at {item.company}. {item.responsibilities}".strip())
+        description = preferred_role_description(item) or item.responsibilities
+        chunks.append(f"{item.job_title} at {item.company}. {description}".strip())
     if resume:
         for item in resume.employment:
             chunks.append(f"{item.job_title} at {item.company}. {item.responsibilities}".strip())

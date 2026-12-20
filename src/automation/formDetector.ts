@@ -31,7 +31,8 @@ const RESUME_UPLOAD_SUCCESS_HINTS =
 const RESUME_PROCESSING_HINTS =
   /processing (your )?(resume|cv)|parsing (your )?(resume|cv)|extracting (resume|cv)|please wait.{0,40}(resume|cv|process)|(resume|cv).{0,24}(processing|parsing)/i;
 const UPLOADED_FILE_NAME = /\b[\w.-]+\.(pdf|docx?|rtf|txt)\b/i;
-const PLACEHOLDER_VALUES = /^(select|select\.\.\.|choose|choose\.\.\.|search|type to search|--|-|n\/a)$/i;
+const PLACEHOLDER_VALUES =
+  /^(select|select\.\.\.|select one|choose|choose\.\.\.|search|type to search|--|-|n\/a|0 items selected)$/i;
 
 function visible(el: Element): boolean {
   let current: Element | null = el;

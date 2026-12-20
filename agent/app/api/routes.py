@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse
 
 from app.api.schemas import (
     ClassifyRequest,
+    CorrectionSaveRequest,
     FeedbackRequest,
     HistoryUpdate,
     JobAnalyzeRequest,
@@ -19,7 +20,7 @@ from app.api.schemas import (
 from app.knowledge.job_analysis import analyze_job_description
 from app.ml.feedback import FeedbackService
 from app.ml.loader import load_metadata, model_available
-from app.profile.models import UserProfile
+from app.profile.models import ApprovedAnswer, UserProfile
 from app.profile.service import ProfileService
 from app.resume.parser import parse_resume
 from app.security.keychain import get_or_create_api_token
@@ -181,7 +182,84 @@ def resolve(request: Request, payload: ResolveRequest) -> dict[str, Any]:
     decisions = services["resolver"].resolve_many(
         payload.fields, profile, resume, job, payload.overrides
     )
+    feedback = FeedbackService(services["db"])
+    sensitive = {"email", "phone_number", "first_name", "last_name", "full_name", "address"}
+    for field, decision in zip(payload.fields, decisions, strict=False):
+        evidence = " ".join(decision.supporting_evidence)
+        if decision.abstained or decision.category in {"unknown", "existing_value", "approved_mapping"}:
+            continue
+        if "deterministic_rule" not in evidence and "question_intent" not in evidence:
+            continue
+        stored_answer = "" if decision.category in sensitive else (decision.predicted_answer or "")
+        try:
+            feedback.record(
+                field.question_text,
+                decision.category,
+                previous_category="",
+                verified=True,
+                answer=stored_answer,
+            )
+        except ValueError:
+            continue
     return {"job": job.model_dump(), "decisions": [item.model_dump() for item in decisions]}
+
+
+@router.post("/v1/corrections/save")
+def save_correction(request: Request, payload: CorrectionSaveRequest) -> dict[str, str]:
+    if payload.persist != "preference":
+        return {"status": "session_only"}
+    services = _state(request)
+    profile = services["profiles"].get()
+    category = payload.category
+    answer = payload.answer.strip()
+    identity = {
+        "first_name": "first_name",
+        "middle_name": "middle_name",
+        "last_name": "last_name",
+        "preferred_name": "preferred_name",
+        "email": "email",
+        "phone_number": "phone",
+        "address": "address",
+        "city": "city",
+        "state": "state",
+        "postal_code": "postal_code",
+        "country": "country",
+    }
+    if category in identity and answer:
+        setattr(profile.personal, identity[category], answer)
+        services["profiles"].save(profile)
+    elif category == "employment_responsibilities" and answer:
+        target = None
+        for record in profile.employment:
+            if payload.employment_id and record.id == payload.employment_id:
+                target = record
+                break
+            company = payload.company.strip().lower()
+            record_company = record.company.strip().lower()
+            if company and record_company and (record_company == company or record_company in company):
+                target = record
+                break
+        if target is None and payload.job_title:
+            target = next((record for record in profile.employment if record.job_title.strip().lower() == payload.job_title.strip().lower()), None)
+        if target is not None:
+            target.preferred_description = answer
+            services["profiles"].save(profile)
+    elif payload.question and answer:
+        profile.approved_answers.append(
+            ApprovedAnswer(question=payload.question, answer=answer, category=category or "custom")
+        )
+        services["profiles"].save(profile)
+    if category and category not in {"unknown", "manual_edit", "existing_value"}:
+        try:
+            FeedbackService(services["db"]).record(
+                payload.question,
+                category,
+                verified=True,
+                answer="" if category in {"email", "phone_number", "first_name", "last_name", "full_name", "address"} else answer,
+            )
+        except ValueError:
+            pass
+    return {"status": "saved"}
 
 
 @router.post("/v1/feedback")

@@ -10,11 +10,21 @@ class FeedbackService:
     def __init__(self, db: Database) -> None:
         self.db = db
 
+    def already_recorded(self, question: str, category: str) -> bool:
+        with self.db.connection() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM feedback WHERE question = ? AND category = ? AND verified = 1 LIMIT 1",
+                (question, category),
+            ).fetchone()
+        return row is not None
+
     def record(self, question: str, category: str, previous_category: str = "", verified: bool = True, answer: str = "") -> None:
         if not verified:
             raise ValueError("Unverified predictions cannot be stored as training labels.")
         if category not in CATEGORY_SET:
             raise ValueError(f"Unknown category: {category}")
+        if self.already_recorded(question, category):
+            return
         with self.db.connection() as conn:
             conn.execute(
                 """

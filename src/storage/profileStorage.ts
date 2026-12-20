@@ -96,6 +96,7 @@ function normalizeEducationRecord(raw: unknown): EducationRecord | null {
     specialization: asString(item.specialization),
     startYear: asString(item.startYear),
     graduationYear: asString(item.graduationYear),
+    graduationStatus: asString(item.graduationStatus),
     cgpa: asString(item.cgpa),
   };
 }
@@ -122,6 +123,9 @@ function normalizeEmploymentRecord(raw: unknown): EmploymentRecord | null {
     endDate: currentlyWorking ? '' : asString(item.endDate),
     currentlyWorking,
     responsibilities: asString(item.responsibilities),
+    resumeDescription: asString(item.resumeDescription),
+    preferredDescription: asString(item.preferredDescription),
+    location: asString(item.location),
   };
 }
 

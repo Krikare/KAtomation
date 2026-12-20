@@ -84,4 +84,41 @@ describe('form scanner', () => {
     const radios = document.querySelectorAll<HTMLInputElement>('input[type="radio"]');
     expect(radios[1]?.checked).toBe(true);
   });
+
+  it('scans live Workday My Information control types', () => {
+    document.body.innerHTML = `
+      <div data-automation-id="formField-source">
+        <label data-automation-id="formLabel">How Did You Hear About Us?*</label>
+        <input id="source--source" data-uxi-widget-type="selectinput" placeholder="Search" />
+        <div>0 items selected</div>
+      </div>
+      <div data-automation-id="formField-previousWorker">
+        <label data-automation-id="formLabel">Have you previously been employed by Proofpoint?* CURRENT EMPLOYEES: Please apply via your internal Workday account instead.</label>
+        <div data-automation-id="previousWorker">
+          <label><input type="radio" name="previousWorker" value="true" /> Yes</label>
+          <label><input type="radio" name="previousWorker" value="false" /> No</label>
+        </div>
+      </div>
+      <div data-automation-id="formField-phone-device-type">
+        <label data-automation-id="formLabel">Phone Device Type*</label>
+        <button type="button" data-automation-id="phone-device-type">Select One</button>
+      </div>
+      <div data-automation-id="formField-emailAddress--emailAddress">
+        <label data-automation-id="formLabel" for="emailAddress--emailAddress">Email*</label>
+        <input id="emailAddress--emailAddress" value="not-an-email" />
+      </div>
+    `;
+    const fields = scanDocument(document);
+    const source = fields.find((field) => /how did you hear/i.test(field.question_text));
+    const previous = fields.find((field) => /previously been employed/i.test(field.question_text));
+    const device = fields.find((field) => /phone device type/i.test(field.question_text));
+    const email = fields.find((field) => /^email/i.test(field.question_text));
+    expect(source?.field_type).toBe('dropdown');
+    expect(source?.current_value).toBe('');
+    expect(previous?.field_type).toBe('radio');
+    expect(previous?.question_text).toMatch(/Proofpoint/);
+    expect(device?.field_type).toBe('dropdown');
+    expect(device?.current_value).toBe('');
+    expect(email?.validation_status).toBe('invalid');
+  });
 });

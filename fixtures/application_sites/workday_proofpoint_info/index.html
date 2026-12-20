@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Proofpoint My Information</title>
+    <style>
+      body { font-family: sans-serif; max-width: 760px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input { width: 100%; padding: 8px; margin-top: 4px; }
+      .error, .warning { color: #b00020; }
+      [hidden] { display: none !important; }
+      [role="option"], [data-automation-id="promptOption"] { padding: 6px; cursor: pointer; }
+      .menu { border: 1px solid #ccc; padding: 8px; margin-top: 4px; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Proofpoint</p>
+    <h1 data-job-title>AI Research Intern</h1>
+    <article data-job-description>Proofpoint Workday My Information fixture with live control types.</article>
+
+    <section data-automation-id="contactInformationPage">
+      <h2>My Information</h2>
+      <div data-automation-id="errorHeading" hidden>Errors Found</div>
+      <div id="error-summary" hidden></div>
+
+      <div data-automation-id="formField-legalName--firstName">
+        <label data-automation-id="formLabel" for="legalNameSection_firstName">First Name*</label>
+        <input id="legalNameSection_firstName" data-automation-id="legalNameSection_firstName" />
+      </div>
+
+      <div data-automation-id="formField-legalName--lastName">
+        <label data-automation-id="formLabel" for="legalNameSection_lastName">Family Name*</label>
+        <input id="legalNameSection_lastName" data-automation-id="legalNameSection_lastName" value="LOVELACE" />
+        <div id="family-warning" class="warning">Please check the capitalization of Family Name.</div>
+      </div>
+
+      <div data-automation-id="formField-emailAddress--emailAddress">
+        <label data-automation-id="formLabel" for="emailAddress--emailAddress">Email*</label>
+        <input id="emailAddress--emailAddress" data-automation-id="email" type="text" value="not-an-email" />
+      </div>
+
+      <div data-automation-id="formField-source">
+        <label data-automation-id="formLabel">How Did You Hear About Us?*</label>
+        <div data-automation-id="multiselectInputContainer">
+          <input id="source--source" data-uxi-widget-type="selectinput" data-automation-id="source" placeholder="Search" />
+        </div>
+        <div id="source-selected">0 items selected</div>
+        <div id="source-menu" class="menu" role="listbox" hidden>
+          <div role="option" data-category="website"><div data-automation-id="promptOption">Company Website</div></div>
+          <div role="option" data-category="jobboard"><div data-automation-id="promptOption">Job Board</div></div>
+        </div>
+        <div id="source-nested" class="menu" role="listbox" hidden>
+          <div role="option"><div data-automation-id="promptOption">Careers Website</div></div>
+          <div role="option"><div data-automation-id="promptOption">Corporate Website</div></div>
+        </div>
+      </div>
+
+      <div data-automation-id="formField-previousWorker">
+        <label data-automation-id="formLabel">Have you previously been employed by Proofpoint?* CURRENT EMPLOYEES: Please apply via your internal Workday account instead.</label>
+        <div data-automation-id="previousWorker" role="radiogroup">
+          <label><input type="radio" name="previousWorker" value="true" /> Yes</label>
+          <label><input type="radio" name="previousWorker" value="false" /> No</label>
+        </div>
+      </div>
+
+      <div data-automation-id="formField-phone-device-type">
+        <label data-automation-id="formLabel">Phone Device Type*</label>
+        <button type="button" data-automation-id="phone-device-type">Select One</button>
+        <div id="device-menu" class="menu" role="listbox" hidden>
+          <div role="option"><div data-automation-id="promptOption">Mobile</div></div>
+          <div role="option"><div data-automation-id="promptOption">Landline</div></div>
+        </div>
+      </div>
+
+      <button type="button" id="next" data-automation-id="pageFooterNextButton">Save and Continue</button>
+      <p id="nav-clicks">0</p>
+      <p id="page-state">info</p>
+    </section>
+
+    <script>
+      const source = document.getElementById('source--source');
+      const sourceMenu = document.getElementById('source-menu');
+      const sourceNested = document.getElementById('source-nested');
+      const sourceSelected = document.getElementById('source-selected');
+      const device = document.querySelector('[data-automation-id="phone-device-type"]');
+      const deviceMenu = document.getElementById('device-menu');
+      const email = document.getElementById('emailAddress--emailAddress');
+      const lastName = document.getElementById('legalNameSection_lastName');
+      let clicks = 0;
+
+      function validEmail(value) {
+        return /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test((value || '').trim());
+      }
+
+      source.addEventListener('click', () => {
+        sourceMenu.hidden = false;
+        sourceNested.hidden = true;
+      });
+      sourceMenu.addEventListener('click', (event) => {
+        const option = event.target.closest('[role="option"]');
+        if (!option) return;
+        if (option.dataset.category === 'website') {
+          sourceNested.hidden = false;
+          return;
+        }
+      });
+      sourceNested.addEventListener('click', (event) => {
+        const option = event.target.closest('[role="option"]');
+        if (!option) return;
+        const label = option.textContent.trim();
+        source.dataset.selected = label;
+        sourceSelected.innerHTML = '<span data-automation-id="selectedItem">' + label + '</span>';
+        sourceMenu.hidden = true;
+        sourceNested.hidden = true;
+      });
+
+      device.addEventListener('click', () => {
+        deviceMenu.hidden = false;
+      });
+      deviceMenu.addEventListener('click', (event) => {
+        const option = event.target.closest('[role="option"]');
+        if (!option) return;
+        device.textContent = option.textContent.trim();
+        deviceMenu.hidden = true;
+      });
+
+      document.getElementById('next').onclick = () => {
+        clicks += 1;
+        document.getElementById('nav-clicks').textContent = String(clicks);
+        const errors = [];
+        if (!source.dataset.selected) errors.push('How Did You Hear About Us? is required and must have a value.');
+        if (!document.querySelector('input[name="previousWorker"]:checked')) {
+          errors.push('Have you previously been employed by Proofpoint? is required and must have a value.');
+        }
+        if (!validEmail(email.value)) errors.push('Email has an invalid email address format.');
+        if (device.textContent.trim() === 'Select One') errors.push('Phone Device Type is required and must have a value.');
+        const summary = document.getElementById('error-summary');
+        const heading = document.querySelector('[data-automation-id="errorHeading"]');
+        if (errors.length) {
+          heading.hidden = false;
+          summary.hidden = false;
+          summary.innerHTML = errors.map((text) => '<div data-automation-id="errorMessage">' + text + '</div>').join('');
+          email.setAttribute('aria-invalid', validEmail(email.value) ? 'false' : 'true');
+          return;
+        }
+        heading.hidden = true;
+        summary.hidden = true;
+        document.getElementById('family-warning').hidden = lastName.value !== 'LOVELACE';
+        document.getElementById('page-state').textContent = 'continued';
+      };
+    </script>
+  </body>
+</html>

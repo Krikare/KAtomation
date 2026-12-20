@@ -1,6 +1,7 @@
 import type { AnswerDecision, ScannedField } from '../shared/automationTypes';
 import { questionTextFor } from '../scanner/formScanner';
 import { detectControlKind, interactWithControl, readControlValue, sourceMatches } from './controlDispatcher';
+import { hasMeaningfulValue } from './formDetector';
 import { isUserEditing, setAutomationBusy, wasManuallyEdited } from './userControl';
 
 function searchableRoots(doc: Document): Array<Document | ShadowRoot> {
@@ -47,9 +48,13 @@ export function findFieldElement(doc: Document, field: ScannedField): Element | 
     if (byName) {
       return byName;
     }
+    const byAutomation = current.querySelector(`[data-automation-id="${escaped}"], [data-fkit-id="${escaped}"]`);
+    if (byAutomation) {
+      return byAutomation;
+    }
     const inputs = Array.from(
       current.querySelectorAll(
-        'input, textarea, select, button[aria-haspopup], [role="combobox"], [role="radio"], [contenteditable="true"]',
+        'input, textarea, select, button[aria-haspopup], button[data-automation-id], [role="combobox"], [role="radio"], [contenteditable="true"], [data-uxi-widget-type="selectinput"]',
       ),
     );
     const labelled = inputs.find((el) => {
@@ -68,8 +73,11 @@ export function findFieldElement(doc: Document, field: ScannedField): Element | 
 }
 
 function meaningful(value: string): boolean {
-  const trimmed = (value || '').trim();
-  return Boolean(trimmed) && !/^(select|select\.\.\.|choose|choose\.\.\.|search|type to search|--|-|n\/a)$/i.test(trimmed);
+  return hasMeaningfulValue(value);
+}
+
+function validEmail(value: string): boolean {
+  return /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test((value || '').trim());
 }
 
 function dropdownSelectionVerified(el: Element, expected = ''): boolean {
@@ -113,7 +121,11 @@ export function fieldIsSatisfied(doc: Document, field: ScannedField, expected = 
   if (kind === 'select' || kind === 'multiselect' || kind === 'custom-dropdown' || kind === 'searchable-dropdown' || kind === 'hierarchical-dropdown') {
     return dropdownSelectionVerified(el, expected);
   }
-  return meaningful(readControlValue(el) || field.current_value);
+  const current = readControlValue(el) || field.current_value;
+  if (/e-?mail/i.test(field.question_text) || field.field_type === 'email') {
+    return validEmail(current) && (!expected || current.trim().toLowerCase() === expected.trim().toLowerCase());
+  }
+  return meaningful(current);
 }
 
 export async function fillField(doc: Document, field: ScannedField, decision: AnswerDecision): Promise<boolean> {
@@ -145,9 +157,15 @@ export async function fillField(doc: Document, field: ScannedField, decision: An
   }
   if (el && fieldIsSatisfied(doc, field) && field.validation_status !== 'invalid') {
     const kind = detectControlKind(el);
+    const current = readControlValue(el) || field.current_value;
+    const wantsReplacement = Boolean(
+      decision.predicted_answer &&
+        decision.source !== 'existing_value' &&
+        current.trim() !== decision.predicted_answer.trim(),
+    );
     if (kind === 'searchable-dropdown' && el instanceof HTMLInputElement && !el.dataset.selected) {
       // A typed search string is not a completed dropdown selection.
-    } else if (meaningful(field.current_value) || fieldIsSatisfied(doc, field)) {
+    } else if (!wantsReplacement && (meaningful(field.current_value) || fieldIsSatisfied(doc, field))) {
       return true;
     }
   }
@@ -166,6 +184,10 @@ export async function fillField(doc: Document, field: ScannedField, decision: An
     const filled = await interactWithControl(doc, el, value);
     if (!filled) {
       return false;
+    }
+    if (/e-?mail/i.test(field.question_text) || field.field_type === 'email') {
+      const accepted = readControlValue(el);
+      return validEmail(accepted) && accepted.trim().toLowerCase() === value.trim().toLowerCase();
     }
     return fieldIsSatisfied(doc, field, value) || filled;
   } finally {
@@ -186,19 +208,49 @@ export function collectValidationErrors(doc: Document): string[] {
   const nodes = searchableRoots(doc).flatMap((root) =>
     Array.from(
       root.querySelectorAll(
-        '[aria-invalid="true"], .error, .field-error, [role="alert"], .validation-error, [data-automation-id="errorMessage"], [data-automation-id*="error"]',
+        '[aria-invalid="true"], .error, .field-error, [role="alert"], .validation-error, [data-automation-id="errorMessage"], [data-automation-id="errorHeading"], [data-automation-id="errorBanner"], [data-automation-id="inputAlert"], [data-automation-id*="error"]',
       ),
     ),
   ).filter(errorVisible);
   const messages = nodes
     .map((node) => (node.textContent || '').replace(/\s+/g, ' ').trim())
-    .filter((text) => text && !/^(first name|last name|email|phone)(\s*\*)?$/i.test(text));
-  const bodyText = (doc.body?.innerText || '').replace(/\s+/g, ' ');
-  for (const pattern of [/how did you hear about us\??\s+is required/i, /enter a valid format for phone number/i]) {
+    .filter((text) => text && !/^(first name|last name|family name|email|phone)(\s*\*)?$/i.test(text));
+  const bodyText = ((doc.body?.innerText || doc.body?.textContent || '') as string).replace(/\s+/g, ' ');
+  const patterns = [
+    /how did you hear about us\??[^.]{0,80}(required|must have a value|missing)/i,
+    /previously been employed[^.]{0,120}(required|must have a value|missing)/i,
+    /phone device type[^.]{0,80}(required|must have a value|missing)/i,
+    /email[^.]{0,80}(invalid|valid email|email address format)/i,
+    /invalid email address format/i,
+    /enter a valid format for phone number/i,
+    /errors found/i,
+  ];
+  for (const pattern of patterns) {
     const match = bodyText.match(pattern);
     if (match) {
       messages.push(match[0]);
     }
   }
   return [...new Set(messages)];
+}
+
+export function errorMentionsField(errors: string[], field: ScannedField): boolean {
+  const question = field.question_text.toLowerCase();
+  const tokens = [
+    question,
+    question.replace(/\?.*$/, '').trim(),
+    /e-?mail/i.test(question) ? 'email' : '',
+    /device type/i.test(question) ? 'phone device type' : '',
+    /how did you hear/i.test(question) ? 'how did you hear' : '',
+    /previously been employed|previously worked|former employee/i.test(question) ? 'previously' : '',
+    /family name|last name/i.test(question) ? 'family name' : '',
+  ].filter(Boolean);
+  return errors.some((error) => {
+    const text = error.toLowerCase();
+    return tokens.some((token) => token && text.includes(token));
+  });
+}
+
+export function blockingValidationErrors(doc: Document): string[] {
+  return collectValidationErrors(doc).filter((text) => !/capitali[sz]ation/i.test(text));
 }
