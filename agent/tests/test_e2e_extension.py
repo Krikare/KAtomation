@@ -99,6 +99,12 @@ def _start_servers(tmp_path: Path):
         raise AssertionError(f"Backend failed to start:\n{output}")
     token = httpx.get("http://127.0.0.1:8765/v1/pair", timeout=5).json()["token"]
     headers = {"Authorization": f"Bearer {token}"}
+    status = httpx.get("http://127.0.0.1:8765/v1/status", headers=headers, timeout=5)
+    status.raise_for_status()
+    if status.json().get("storage_kind") != "isolated":
+        backend.kill()
+        site.kill()
+        raise AssertionError("E2E backend is not using isolated test storage.")
     httpx.put("http://127.0.0.1:8765/v1/profile", headers=headers, json=PROFILE, timeout=10).raise_for_status()
     return backend, site, headers
 
@@ -240,6 +246,199 @@ def test_workday_resume_existing_my_information_without_another_upload(tmp_path:
                 )
             context.close()
             assert applications and applications[0]["status"] == "SUBMITTED"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_https_origin_start_fills_fields_through_background_proxy(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    if _port_open(8767):
+        pytest.fail("Port 8767 is already in use.")
+    cert = tmp_path / "cert.pem"
+    key = tmp_path / "key.pem"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+            "-days",
+            "1",
+            "-nodes",
+            "-subj",
+            "/CN=127.0.0.1",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    backend, site, headers = _start_servers(tmp_path)
+    https = subprocess.Popen(
+        [
+            str(ROOT / "agent" / ".venv" / "bin" / "python"),
+            str(ROOT / "fixtures" / "application_sites" / "https_server.py"),
+            "--port",
+            "8767",
+            "--cert",
+            str(cert),
+            "--key",
+            str(key),
+        ],
+        cwd=str(ROOT),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        deadline = time.time() + 10
+        while time.time() < deadline and not _port_open(8767):
+            time.sleep(0.2)
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={**PROFILE, "automation": {"automatic_application": False, "automatic_submission": False}},
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = p.chromium.launch_persistent_context(
+                str(tmp_path / "chrome-profile"),
+                headless=False,
+                ignore_https_errors=True,
+                args=[
+                    f"--disable-extensions-except={DIST}",
+                    f"--load-extension={DIST}",
+                    "--ignore-certificate-errors",
+                ],
+            )
+            page = context.new_page()
+            console_errors: list[str] = []
+            page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+            page.goto("https://127.0.0.1:8767/workday_my_information/index.html?resume=1")
+            page.wait_for_timeout(1200)
+            # Automatic application is off, so Start/Resume must drive the controller.
+            sw = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+            ext_id = sw.url.split("/")[2]
+            popup = context.new_page()
+            popup.goto(f"chrome-extension://{ext_id}/popup/popup.html")
+            health = popup.evaluate("async () => chrome.runtime.sendMessage({type:'GET_BACKEND_STATUS'})")
+            assert health["ok"] is True
+            page.bring_to_front()
+            start = popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            assert start["ok"] is True
+            page.wait_for_function(
+                """() => {
+                  const phone = document.getElementById('phone')?.value || '';
+                  const city = document.getElementById('city')?.value || '';
+                  return Boolean(phone && city);
+                }""",
+                timeout=15000,
+            )
+            state = _page_state(page)
+            page.bring_to_front()
+            status = popup.evaluate("async () => chrome.runtime.sendMessage({type:'GET_AUTOMATION_STATUS'})")
+            context.close()
+            assert state["first"] == "Ada"
+            assert state["phone"]
+            assert state["city"] == "London"
+            assert status["ok"] is True
+            automation = status["automation"]
+            assert automation["detectedFields"] > 0
+            assert automation["completedFields"] > 0
+            assert automation["lastError"] != "Failed to fetch"
+            assert "Failed to fetch" not in str(automation.get("lastError") or "")
+            assert not any("blocked by CORS" in item for item in console_errors)
+    finally:
+        https.terminate()
+        https.wait(timeout=5)
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_workday_phone_source_and_manual_controls(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={
+                "personal": {
+                    "first_name": "Verified",
+                    "last_name": "User",
+                    "email": "verified.user@example.com",
+                    "phone": "9876543210",
+                    "phone_country_code": "+91",
+                    "city": "Kurnool",
+                    "country": "India",
+                },
+                "application": {
+                    "career_status": "fresher",
+                    "previously_worked_for_employer": "no",
+                    "former_employee": "no",
+                    "preferred_job_source": "Company Careers Site",
+                    "phone_device_type": "Mobile",
+                    "phone_extension": "",
+                },
+                "automation": {"automatic_application": False, "automatic_submission": False},
+            },
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_phone_source/index.html")
+            page.wait_for_timeout(800)
+            sw = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+            ext_id = sw.url.split("/")[2]
+            popup = context.new_page()
+            popup.goto(f"chrome-extension://{ext_id}/popup/popup.html")
+            page.bring_to_front()
+            start = popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            assert start["ok"] is True
+            page.wait_for_function(
+                """() => document.getElementById('phone')?.value === '9876543210'
+                  && (document.getElementById('country_code')?.value || '').includes('91')
+                  && document.getElementById('phone_device')?.value === 'Mobile'
+                  && document.getElementById('phone_ext')?.value === ''
+                  && document.getElementById('prev_employed')?.value === 'No'
+                  && document.getElementById('source')?.textContent === 'Careers Website'""",
+                timeout=15000,
+            )
+            filled = {
+                "device": page.input_value("#phone_device"),
+                "code": page.input_value("#country_code"),
+                "phone": page.input_value("#phone"),
+                "extension": page.input_value("#phone_ext"),
+                "previous": page.input_value("#prev_employed"),
+                "source": page.inner_text("#source"),
+            }
+            page.fill("#phone", "9123456789")
+            page.wait_for_timeout(600)
+            manual_phone = page.input_value("#phone")
+            popup.evaluate("async () => chrome.runtime.sendMessage({type:'PAUSE_AUTOMATION'})")
+            page.wait_for_timeout(400)
+            page.bring_to_front()
+            paused = popup.evaluate("async () => chrome.runtime.sendMessage({type:'GET_AUTOMATION_STATUS'})")
+            popup.evaluate("async () => chrome.runtime.sendMessage({type:'STOP_AUTOMATION'})")
+            page.fill("#phone_ext", "123")
+            page.wait_for_timeout(1200)
+            stopped_ext = page.input_value("#phone_ext")
+            context.close()
+            assert filled["device"] == "Mobile"
+            assert "91" in filled["code"]
+            assert filled["phone"] == "9876543210"
+            assert filled["extension"] == ""
+            assert filled["previous"] == "No"
+            assert filled["source"] == "Careers Website"
+            assert manual_phone == "9123456789"
+            assert paused["automation"]["paused"] is True
+            assert stopped_ext == "123"
     finally:
         _stop_servers(backend, site)
 

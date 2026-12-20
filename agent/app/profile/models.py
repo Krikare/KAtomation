@@ -75,6 +75,16 @@ class ProfessionalLinks(BaseModel):
     twitter_url: str = ""
 
 
+class ApplicationPreferences(BaseModel):
+    career_status: str = ""
+    previously_worked_for_employer: YesNo = ""
+    former_employee: YesNo = ""
+    preferred_job_source: str = ""
+    phone_device_type: str = ""
+    phone_extension: str = ""
+    manual_overrides: dict[str, str] = Field(default_factory=dict)
+
+
 class WorkPreferences(BaseModel):
     work_authorized: YesNo = ""
     sponsorship_required: YesNo = ""
@@ -148,5 +158,6 @@ class UserProfile(BaseModel):
     demographics: DemographicPreferences = Field(default_factory=DemographicPreferences)
     open_ended: OpenEndedPreferences = Field(default_factory=OpenEndedPreferences)
     automation: AutomationPreferences = Field(default_factory=AutomationPreferences)
+    application: ApplicationPreferences = Field(default_factory=ApplicationPreferences)
     approved_answers: list[ApprovedAnswer] = Field(default_factory=list)
     updated_at: str = ""

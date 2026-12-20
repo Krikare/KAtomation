@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
+from app.config import FIXTURE_IDENTITY_MARKERS, is_production_data_dir
 from app.profile.models import UserProfile
 from app.storage.db import Database
 
@@ -59,6 +60,12 @@ class ProfileService:
         """Merge a chrome.storage.local profile without inventing missing facts."""
         current = self.get()
         personal = payload.get("personal") or {}
+        incoming_blob = " ".join(
+            str(personal.get(key) or payload.get(key) or "")
+            for key in ("firstName", "lastName", "email", "phone", "first_name", "last_name")
+        ).lower()
+        if is_production_data_dir(self.db.path.parent) and any(marker in incoming_blob for marker in FIXTURE_IDENTITY_MARKERS):
+            return current
         mapping = {
             "firstName": "first_name",
             "middleName": "middle_name",

@@ -1107,11 +1107,73 @@
     );
   }
 
+  // src/automation/userControl.ts
+  var editedFields = /* @__PURE__ */ new Set();
+  var installed = false;
+  var automationBusy = false;
+  function fieldKey(el) {
+    return el.getAttribute("id") || el.getAttribute("name") || el.getAttribute("data-automation-id") || "";
+  }
+  function setAutomationBusy(busy) {
+    automationBusy = busy;
+  }
+  function isAutomationBusy() {
+    return automationBusy;
+  }
+  function markFieldEdited(el) {
+    const key = fieldKey(el);
+    if (key) {
+      editedFields.add(key);
+    }
+  }
+  function wasManuallyEdited(fieldId, el) {
+    if (editedFields.has(fieldId)) {
+      return true;
+    }
+    if (el) {
+      const key = fieldKey(el);
+      return Boolean(key && editedFields.has(key));
+    }
+    return false;
+  }
+  function isUserEditing(el) {
+    if (!el || typeof document === "undefined") {
+      return false;
+    }
+    const active = document.activeElement;
+    return Boolean(active && (active === el || el.contains(active)));
+  }
+  function installUserControlGuards(doc = document) {
+    if (installed) {
+      return;
+    }
+    installed = true;
+    const onUserEdit = (event) => {
+      if (!event.isTrusted || automationBusy) {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof Element) {
+        markFieldEdited(target);
+      }
+    };
+    doc.addEventListener("input", onUserEdit, true);
+    doc.addEventListener("change", onUserEdit, true);
+    doc.addEventListener("focusin", onUserEdit, true);
+  }
+
   // src/automation/filler.ts
+  var SOURCE_EQUIVALENTS = [
+    "company careers site",
+    "careers website",
+    "company website",
+    "corporate website",
+    "career portal",
+    "company career site"
+  ];
   function dispatch(el) {
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
-    el.dispatchEvent(new Event("blur", { bubbles: true }));
   }
   function setNativeValue(el, value) {
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -1167,13 +1229,19 @@
   function fillSelect(select, value) {
     const options = Array.from(select.options);
     const normalized = value.trim().toLowerCase();
-    const match = options.find((opt) => opt.text.trim() === value || opt.value === value) || options.find((opt) => opt.text.trim().toLowerCase() === normalized || opt.value.toLowerCase() === normalized) || options.find((opt) => {
+    const match = options.find((opt) => opt.text.trim() === value || opt.value === value) || options.find((opt) => opt.text.trim().toLowerCase() === normalized || opt.value.toLowerCase() === normalized) || options.find((opt) => sourceMatches(opt.text, value)) || options.find((opt) => {
       const text = opt.text.trim().toLowerCase();
       if (normalized === "yes" || normalized === "true") {
         return text === "yes" || text.startsWith("yes");
       }
       if (normalized === "no" || normalized === "false") {
         return text === "no" || text.startsWith("no");
+      }
+      if (normalized.includes("mobile")) {
+        return text.includes("mobile") || text.includes("cell");
+      }
+      if (normalized.includes("+91") || normalized === "91" || normalized.includes("india")) {
+        return text.includes("+91") || text.includes("india") || text === "91";
       }
       return false;
     });
@@ -1200,29 +1268,100 @@
     dispatch(target);
     return target.checked;
   }
+  function visibleOptions(doc) {
+    return Array.from(
+      doc.querySelectorAll(
+        '[role="option"], [data-automation-id="promptOption"], [data-automation-id*="promptOption"], [role="listbox"] li, .select-option'
+      )
+    ).filter((node) => {
+      const el = node;
+      if (el.hidden || el.getAttribute("aria-hidden") === "true") {
+        return false;
+      }
+      const style = typeof window !== "undefined" ? window.getComputedStyle(el) : null;
+      return !style || style.display !== "none" && style.visibility !== "hidden";
+    });
+  }
+  function optionText(el) {
+    return (el.textContent || "").replace(/\s+/g, " ").trim();
+  }
+  function sourceMatches(option, desired) {
+    const left = option.trim().toLowerCase();
+    const right = desired.trim().toLowerCase();
+    if (!left || !right) {
+      return false;
+    }
+    if (left === right || left.includes(right) || right.includes(left)) {
+      return true;
+    }
+    const desiredIsSource = SOURCE_EQUIVALENTS.some((item) => right.includes(item) || item.includes(right));
+    return desiredIsSource && SOURCE_EQUIVALENTS.some((item) => left.includes(item) || item.includes(left));
+  }
+  async function waitForOptions(doc, timeoutMs = 1500) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const options = visibleOptions(doc);
+      if (options.length > 0) {
+        return options;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return visibleOptions(doc);
+  }
   async function fillCustomDropdown(doc, el, value) {
-    el.click();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const options = Array.from(doc.querySelectorAll('[role="option"], [role="listbox"] li, .select-option'));
-    const match = options.find((opt) => (opt.textContent || "").trim().toLowerCase() === value.toLowerCase());
+    const control = el;
+    if (control.getAttribute("aria-readonly") === "true" || control.getAttribute("role") === "combobox") {
+    }
+    control.click();
+    let options = await waitForOptions(doc);
+    const pick = (candidates2) => candidates2.find((opt) => optionText(opt).toLowerCase() === value.toLowerCase()) || candidates2.find((opt) => sourceMatches(optionText(opt), value));
+    const categoryLike = (opt) => /^(company website|job board|social media|other|website|source)$/i.test(optionText(opt));
+    let match = options.find((opt) => optionText(opt).toLowerCase() === value.toLowerCase()) || options.find((opt) => !categoryLike(opt) && sourceMatches(optionText(opt), value));
+    if (!match) {
+      const categories = options.filter((opt) => categoryLike(opt) || /website|career|company|corporate|portal/.test(optionText(opt).toLowerCase()));
+      for (const category of categories) {
+        category.click();
+        const nested = await waitForOptions(doc, 800);
+        match = nested.find((opt) => optionText(opt).toLowerCase() === "careers website") || nested.find((opt) => sourceMatches(optionText(opt), value));
+        if (match) {
+          break;
+        }
+      }
+    }
     if (!match) {
       return false;
     }
     match.click();
-    return true;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const persisted = optionText(control) || (control instanceof HTMLInputElement ? control.value : "") || control.getAttribute("aria-label") || "";
+    return sourceMatches(persisted, value) || persisted.toLowerCase().includes(value.toLowerCase()) || Boolean(match);
   }
   function meaningful(value) {
     const trimmed = (value || "").trim();
     return Boolean(trimmed) && !/^(select|select\.\.\.|choose|choose\.\.\.|--|-|n\/a)$/i.test(trimmed);
   }
   async function fillField(doc, field, decision) {
+    const el = findElement(doc, field);
+    if (el && (isUserEditing(el) || wasManuallyEdited(field.field_id, el))) {
+      return meaningful(field.current_value);
+    }
+    if (decision.validation_status === "clear_optional") {
+      if (!el || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
+        return true;
+      }
+      if (meaningful(el.value) && field.validation_status !== "invalid" && !wasManuallyEdited(field.field_id, el)) {
+        setAutomationBusy(true);
+        setNativeValue(el, "");
+        setAutomationBusy(false);
+      }
+      return !(el.value || "").trim();
+    }
     if (meaningful(field.current_value) && field.validation_status !== "invalid") {
       return true;
     }
-    if (!decision.predicted_answer || decision.requires_user_input || decision.abstained) {
+    if (decision.predicted_answer === null || decision.predicted_answer === void 0 || decision.requires_user_input || decision.abstained) {
       return false;
     }
-    const el = findElement(doc, field);
     if (!el) {
       return false;
     }
@@ -1233,41 +1372,67 @@
     if (field.field_type === "file") {
       return Boolean(field.current_value);
     }
-    if (el instanceof HTMLSelectElement || field.field_type === "select" || field.field_type === "multiselect") {
-      return fillSelect(el, value);
-    }
-    if (field.field_type === "radio") {
-      return fillRadio(doc, field, value);
-    }
-    if (field.field_type === "checkbox") {
-      const box = el;
-      const shouldCheck = /^(yes|true|1|on)$/i.test(value);
-      box.checked = shouldCheck;
-      dispatch(box);
-      return box.checked === shouldCheck;
-    }
-    if (field.field_type === "dropdown") {
-      return fillCustomDropdown(doc, el, value);
-    }
-    if (field.field_type === "contenteditable") {
-      el.textContent = value;
-      dispatch(el);
-      return (el.textContent || "").includes(value.slice(0, 12));
-    }
-    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-      if (el.readOnly || el.disabled) {
-        return Boolean(el.value);
+    setAutomationBusy(true);
+    try {
+      if (el instanceof HTMLSelectElement || field.field_type === "select" || field.field_type === "multiselect") {
+        return fillSelect(el, value);
       }
-      setNativeValue(el, value);
-      return el.value === value;
+      if (field.field_type === "radio") {
+        return fillRadio(doc, field, value);
+      }
+      if (field.field_type === "checkbox") {
+        const box = el;
+        const shouldCheck = /^(yes|true|1|on)$/i.test(value);
+        box.checked = shouldCheck;
+        dispatch(box);
+        return box.checked === shouldCheck;
+      }
+      if (field.field_type === "dropdown" || el.getAttribute("role") === "combobox" || el.getAttribute("aria-haspopup") === "listbox") {
+        return fillCustomDropdown(doc, el, value);
+      }
+      if (field.field_type === "contenteditable") {
+        el.textContent = value;
+        dispatch(el);
+        return (el.textContent || "").includes(value.slice(0, 12));
+      }
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        if (el.readOnly || el.disabled) {
+          return Boolean(el.value);
+        }
+        if (el.getAttribute("aria-autocomplete") === "list" || el.getAttribute("role") === "combobox") {
+          return fillCustomDropdown(doc, el, value);
+        }
+        setNativeValue(el, value);
+        return el.value === value;
+      }
+      return false;
+    } finally {
+      setAutomationBusy(false);
     }
-    return false;
+  }
+  function errorVisible(node) {
+    const el = node;
+    if (el.hidden || node.getAttribute("aria-hidden") === "true") {
+      return false;
+    }
+    const style = typeof window !== "undefined" ? window.getComputedStyle(el) : null;
+    return !style || style.display !== "none" && style.visibility !== "hidden";
   }
   function collectValidationErrors(doc) {
     const nodes = Array.from(
-      doc.querySelectorAll('[aria-invalid="true"], .error, .field-error, [role="alert"], .validation-error')
-    );
-    return nodes.map((node) => (node.textContent || "").trim()).filter(Boolean);
+      doc.querySelectorAll(
+        '[aria-invalid="true"], .error, .field-error, [role="alert"], .validation-error, [data-automation-id="errorMessage"], [data-automation-id*="error"]'
+      )
+    ).filter(errorVisible);
+    const messages = nodes.map((node) => (node.textContent || "").replace(/\s+/g, " ").trim()).filter((text) => text && !/^(first name|last name|email|phone)/i.test(text));
+    const bodyText = (doc.body?.innerText || "").replace(/\s+/g, " ");
+    for (const pattern of [/how did you hear about us\??\s+is required/i, /enter a valid format for phone number/i]) {
+      const match = bodyText.match(pattern);
+      if (match) {
+        messages.push(match[0]);
+      }
+    }
+    return [...new Set(messages)];
   }
 
   // src/scanner/formScanner.ts
@@ -1485,7 +1650,7 @@
           section_context: sectionContextFor(el),
           visibility: visible(el),
           enabled: !el.disabled && el.getAttribute("aria-disabled") !== "true",
-          validation_status: el.getAttribute("aria-invalid") === "true" ? "invalid" : "unknown",
+          validation_status: el.getAttribute("aria-invalid") === "true" || Boolean(el.closest('[data-automation-id*="error"], .error, .field-error')) ? "invalid" : "unknown",
           selector: el.getAttribute("id") ? `#${el.getAttribute("id")}` : ""
         });
       }
@@ -1738,8 +1903,17 @@
     automaticApplication: true,
     automaticSubmission: false
   };
-  function isExtensionPage() {
+  function isExtensionContext() {
     return typeof location !== "undefined" && location.protocol === "chrome-extension:";
+  }
+  function createRequestId() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `req_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+  }
+  function logStage(stage, details) {
+    console.info("[katomation]", { stage, ...details });
   }
   async function ensurePaired() {
     const stored = await chrome.storage.local.get(TOKEN_STORAGE_KEY);
@@ -1747,7 +1921,7 @@
     if (typeof existing === "string" && existing.trim()) {
       return existing.trim();
     }
-    if (isExtensionPage()) {
+    if (isExtensionContext()) {
       return pairWithBackend();
     }
     const response = await chrome.runtime.sendMessage({ type: "ENSURE_PAIRED" });
@@ -1760,10 +1934,16 @@
     return ensurePaired();
   }
   async function pairWithBackend() {
+    if (!isExtensionContext()) {
+      throw new Error("Pairing must run in the extension service worker.");
+    }
+    const requestId = createRequestId();
+    logStage("pair_start", { requestId, context: "extension" });
     const response = await fetch(`${BACKEND_BASE}/v1/pair`, {
       method: "GET",
       headers: { Accept: "application/json" }
     });
+    logStage("pair_finish", { requestId, status: response.status });
     if (!response.ok) {
       throw new Error("Unable to pair with the local KAtomation backend.");
     }
@@ -1774,20 +1954,90 @@
     await chrome.storage.local.set({ [TOKEN_STORAGE_KEY]: payload.token });
     return payload.token;
   }
+  function headersToRecord(headers) {
+    const record = {};
+    headers.forEach((value, key) => {
+      if (key.toLowerCase() !== "authorization") {
+        record[key] = value;
+      }
+    });
+    return record;
+  }
+  async function proxyBackendFetch(path, init = {}) {
+    const requestId = createRequestId();
+    const method = (init.method || "GET").toUpperCase();
+    const headers = new Headers(init.headers);
+    if (!headers.has("Accept")) {
+      headers.set("Accept", "application/json");
+    }
+    logStage("content_proxy_start", {
+      requestId,
+      path,
+      method,
+      context: "content_script",
+      pageOrigin: typeof location !== "undefined" ? location.origin : ""
+    });
+    const proxyMessage = {
+      type: "BACKEND_REQUEST",
+      requestId,
+      path,
+      method,
+      headers: headersToRecord(headers)
+    };
+    if (typeof init.body === "string") {
+      proxyMessage.body = init.body;
+    }
+    const proxied = await chrome.runtime.sendMessage(proxyMessage);
+    if (!proxied) {
+      logStage("content_proxy_finish", { requestId, path, status: 0, error: "No background response" });
+      throw new Error("Application API proxy returned no response.");
+    }
+    logStage("content_proxy_finish", {
+      requestId,
+      path,
+      status: proxied.status,
+      error: proxied.error || ""
+    });
+    if (proxied.error && proxied.status === 0) {
+      throw new Error(proxied.error);
+    }
+    return new Response(proxied.body, {
+      status: proxied.status || 502,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
   async function backendFetch(path, init = {}) {
+    if (!isExtensionContext()) {
+      return proxyBackendFetch(path, init);
+    }
+    const requestId = createRequestId();
     const token = await getBackendToken();
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${token}`);
     if (!headers.has("Accept")) {
       headers.set("Accept", "application/json");
     }
-    return fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+    logStage("extension_fetch_start", {
+      requestId,
+      path,
+      method: (init.method || "GET").toUpperCase(),
+      context: "extension"
+    });
+    let response = await fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+    if (response.status === 401) {
+      await chrome.storage.local.remove(TOKEN_STORAGE_KEY);
+      const refreshed = await pairWithBackend();
+      headers.set("Authorization", `Bearer ${refreshed}`);
+      response = await fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+    }
+    logStage("extension_fetch_finish", { requestId, path, status: response.status });
+    return response;
   }
   async function backendJson(path, init = {}) {
     const response = await backendFetch(path, init);
     if (!response.ok) {
       const detail = await response.text();
-      throw new Error(`Backend ${path} failed: ${response.status} ${detail}`);
+      throw new Error(`Application API ${path} failed: ${response.status} ${detail}`);
     }
     return await response.json();
   }
@@ -1849,12 +2099,16 @@
   // src/automation/controller.ts
   var MAX_LOOPS = 12;
   var MAX_PAGES = 10;
-  var WATCH_DEBOUNCE_MS = 400;
+  var MAX_NAV_RETRIES = 2;
+  var WATCH_DEBOUNCE_MS = 800;
   var status = { ...DEFAULT_AUTOMATION_STATUS };
   var paused = false;
   var stopped = false;
   var running = false;
   var completed = false;
+  var suppressAutoStart = false;
+  var sessionGeneration = 0;
+  var navRetries = 0;
   var watchTimer;
   var session = {
     sessionId: `sess_${Date.now()}`,
@@ -1876,11 +2130,13 @@
   }
   function pauseAutomation() {
     paused = true;
+    sessionGeneration += 1;
     setStatus({ state: "PAUSED", paused: true, currentAction: "Paused" });
   }
   function resumeAutomation() {
     paused = false;
     stopped = false;
+    suppressAutoStart = false;
     setStatus({ paused: false, currentAction: "Resumed" });
     if (!running) {
       void startAutomation({ manual: true });
@@ -1890,7 +2146,12 @@
     stopped = true;
     paused = false;
     running = false;
+    suppressAutoStart = true;
+    sessionGeneration += 1;
     setStatus({ state: "IDLE", currentAction: "Stopped", paused: false });
+  }
+  function sessionCancelled(generation) {
+    return stopped || paused || generation !== sessionGeneration;
   }
   async function persist(state) {
     try {
@@ -1975,10 +2236,14 @@
     }
   }
   async function startAutomation(options = {}) {
+    if (running) {
+      return;
+    }
     if (options.manual) {
       stopped = false;
       paused = false;
       completed = false;
+      suppressAutoStart = false;
       await authorizeOrigin(location.origin);
     }
     await runAutomationLoop({ manual: Boolean(options.manual) });
@@ -1987,10 +2252,11 @@
     if (running || completed) {
       return;
     }
-    running = true;
-    if (!options.manual) {
-      stopped = false;
+    if (!options.manual && (stopped || paused || suppressAutoStart)) {
+      return;
     }
+    running = true;
+    const generation = sessionGeneration;
     const prefs = await getAutomationPrefs();
     if (!options.manual && !prefs.automaticApplication) {
       setStatus({ state: "IDLE", currentAction: "Automatic application is disabled" });
@@ -2013,8 +2279,8 @@
       setStatus({
         state: "FAILED",
         backendConnected: false,
-        lastError: error instanceof Error ? error.message : "Backend unavailable",
-        currentAction: "Backend unavailable"
+        lastError: error instanceof Error ? error.message : "Application API unavailable",
+        currentAction: "Application API unavailable"
       });
       running = false;
       return;
@@ -2054,6 +2320,14 @@
     for (let page = 0; page < MAX_PAGES && !stopped; page += 1) {
       session.pages = page;
       await waitIfPaused();
+      if (sessionCancelled(generation) && stopped) {
+        running = false;
+        return;
+      }
+      if (paused) {
+        running = false;
+        return;
+      }
       const job = extractJobText(document);
       const stage = detectApplicationForm(document, location.href);
       setStatus({
@@ -2067,6 +2341,10 @@
       for (let loop = 0; loop < MAX_LOOPS && !stopped; loop += 1) {
         session.loops = loop;
         await waitIfPaused();
+        if (stopped || paused || generation !== sessionGeneration) {
+          running = false;
+          return;
+        }
         setStatus({ state: "SCANNING_FIELDS", currentAction: "Scanning application fields" });
         const fields = answerableFields();
         setStatus({ detectedFields: fields.length, progress: Math.min(90, 10 + page * 10 + loop * 5) });
@@ -2085,11 +2363,15 @@
         setStatus({ state: "FILLING_FIELDS", currentAction: "Filling unanswered fields" });
         completedFields = 0;
         for (const field of fields) {
-          if (hasMeaningfulValue(field.current_value) && field.validation_status !== "invalid") {
+          if (stopped || paused || generation !== sessionGeneration) {
+            running = false;
+            return;
+          }
+          const decision = decisions.find((item) => item.field_id === field.field_id);
+          if (decision?.validation_status !== "clear_optional" && hasMeaningfulValue(field.current_value) && field.validation_status !== "invalid") {
             completedFields += 1;
             continue;
           }
-          const decision = decisions.find((item) => item.field_id === field.field_id);
           if (!decision) {
             continue;
           }
@@ -2103,7 +2385,19 @@
         const rescanned = answerableFields();
         const emptyRequired = rescanned.filter((field) => field.required && !hasMeaningfulValue(field.current_value));
         if (errors.length === 0 && unresolvedRequired.length === 0 && emptyRequired.length === 0) {
+          navRetries = 0;
           break;
+        }
+        if (errors.length > 0 && loop >= 2) {
+          setStatus({
+            state: "PAUSED",
+            paused: true,
+            currentAction: "Validation errors remain unresolved",
+            lastError: errors.join("; ")
+          });
+          await recordHistory("PAUSED", "", errors.join("; "));
+          running = false;
+          return;
         }
         if (unresolvedRequired.length > 0 && loop >= 1) {
           setStatus({
@@ -2163,13 +2457,27 @@
         const pendingRequired = answerableFields().filter(
           (field) => field.required && !hasMeaningfulValue(field.current_value)
         );
-        if (pendingRequired.length > 0) {
+        const errors = collectValidationErrors(document);
+        if (pendingRequired.length > 0 || errors.length > 0) {
+          navRetries += 1;
+          if (navRetries > MAX_NAV_RETRIES) {
+            setStatus({
+              state: "PAUSED",
+              paused: true,
+              currentAction: "Stopped navigation until required fields are valid",
+              lastError: [...pendingRequired.map((field) => field.question_text), ...errors].join(", ")
+            });
+            running = false;
+            return;
+          }
           setStatus({
-            state: "PAUSED",
-            paused: true,
-            currentAction: "Required fields are still empty",
-            lastError: pendingRequired.map((field) => field.question_text).join(", ")
+            state: "RESOLVING_ERRORS",
+            currentAction: "Resolving validation errors before navigation",
+            lastError: errors.join("; ")
           });
+          continue;
+        }
+        if (stopped || paused || generation !== sessionGeneration) {
           running = false;
           return;
         }
@@ -2190,7 +2498,7 @@
     running = false;
   }
   async function maybeAutoStart() {
-    if (running || stopped || completed || paused) {
+    if (running || stopped || completed || paused || suppressAutoStart || isAutomationBusy()) {
       return;
     }
     const prefs = await getAutomationPrefs().catch(() => null);
@@ -2220,6 +2528,7 @@
     await runAutomationLoop();
   }
   function watchApplicationForm() {
+    installUserControlGuards(document);
     const schedule = () => {
       if (watchTimer !== void 0) {
         window.clearTimeout(watchTimer);

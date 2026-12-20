@@ -14,6 +14,8 @@ PROFILE_WINS = {
     "email",
     "phone_number",
     "phone_country_code",
+    "phone_extension",
+    "phone_device_type",
     "address",
     "city",
     "state",

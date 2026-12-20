@@ -247,7 +247,10 @@ export function scanDocument(doc: Document): ScannedField[] {
         section_context: sectionContextFor(el),
         visibility: visible(el),
         enabled: !(el as HTMLInputElement).disabled && el.getAttribute('aria-disabled') !== 'true',
-        validation_status: el.getAttribute('aria-invalid') === 'true' ? 'invalid' : 'unknown',
+        validation_status:
+          el.getAttribute('aria-invalid') === 'true' || Boolean(el.closest('[data-automation-id*="error"], .error, .field-error'))
+            ? 'invalid'
+            : 'unknown',
         selector: el.getAttribute('id') ? `#${el.getAttribute('id')}` : '',
       });
     }

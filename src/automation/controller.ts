@@ -21,10 +21,12 @@ import {
   getAutomationPrefs,
   isOriginAuthorized,
 } from '../shared/backend';
+import { installUserControlGuards, isAutomationBusy } from './userControl';
 
 const MAX_LOOPS = 12;
 const MAX_PAGES = 10;
-const WATCH_DEBOUNCE_MS = 400;
+const MAX_NAV_RETRIES = 2;
+const WATCH_DEBOUNCE_MS = 800;
 
 interface SessionPayload {
   sessionId: string;
@@ -40,6 +42,9 @@ let paused = false;
 let stopped = false;
 let running = false;
 let completed = false;
+let suppressAutoStart = false;
+let sessionGeneration = 0;
+let navRetries = 0;
 let watchTimer: number | undefined;
 let session: SessionPayload = {
   sessionId: `sess_${Date.now()}`,
@@ -65,12 +70,14 @@ export function getAutomationStatus(): AutomationStatus {
 
 export function pauseAutomation(): void {
   paused = true;
+  sessionGeneration += 1;
   setStatus({ state: 'PAUSED', paused: true, currentAction: 'Paused' });
 }
 
 export function resumeAutomation(): void {
   paused = false;
   stopped = false;
+  suppressAutoStart = false;
   setStatus({ paused: false, currentAction: 'Resumed' });
   if (!running) {
     void startAutomation({ manual: true });
@@ -81,7 +88,13 @@ export function stopAutomation(): void {
   stopped = true;
   paused = false;
   running = false;
+  suppressAutoStart = true;
+  sessionGeneration += 1;
   setStatus({ state: 'IDLE', currentAction: 'Stopped', paused: false });
+}
+
+function sessionCancelled(generation: number): boolean {
+  return stopped || paused || generation !== sessionGeneration;
 }
 
 async function persist(state: AutomationState): Promise<void> {
@@ -201,10 +214,14 @@ async function recordHistory(statusValue: string, confirmation = '', errors = ''
 }
 
 export async function startAutomation(options: { manual?: boolean } = {}): Promise<void> {
+  if (running) {
+    return;
+  }
   if (options.manual) {
     stopped = false;
     paused = false;
     completed = false;
+    suppressAutoStart = false;
     await authorizeOrigin(location.origin);
   }
   await runAutomationLoop({ manual: Boolean(options.manual) });
@@ -214,10 +231,11 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
   if (running || completed) {
     return;
   }
-  running = true;
-  if (!options.manual) {
-    stopped = false;
+  if (!options.manual && (stopped || paused || suppressAutoStart)) {
+    return;
   }
+  running = true;
+  const generation = sessionGeneration;
   const prefs = await getAutomationPrefs();
   if (!options.manual && !prefs.automaticApplication) {
     setStatus({ state: 'IDLE', currentAction: 'Automatic application is disabled' });
@@ -241,8 +259,8 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
     setStatus({
       state: 'FAILED',
       backendConnected: false,
-      lastError: error instanceof Error ? error.message : 'Backend unavailable',
-      currentAction: 'Backend unavailable',
+      lastError: error instanceof Error ? error.message : 'Application API unavailable',
+      currentAction: 'Application API unavailable',
     });
     running = false;
     return;
@@ -287,6 +305,14 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
   for (let page = 0; page < MAX_PAGES && !stopped; page += 1) {
     session.pages = page;
     await waitIfPaused();
+    if (sessionCancelled(generation) && stopped) {
+      running = false;
+      return;
+    }
+    if (paused) {
+      running = false;
+      return;
+    }
     const job = extractJobText(document);
     const stage = detectApplicationForm(document, location.href);
     setStatus({
@@ -301,6 +327,10 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
     for (let loop = 0; loop < MAX_LOOPS && !stopped; loop += 1) {
       session.loops = loop;
       await waitIfPaused();
+      if (stopped || paused || generation !== sessionGeneration) {
+        running = false;
+        return;
+      }
       setStatus({ state: 'SCANNING_FIELDS', currentAction: 'Scanning application fields' });
       const fields = answerableFields();
       setStatus({ detectedFields: fields.length, progress: Math.min(90, 10 + page * 10 + loop * 5) });
@@ -321,11 +351,19 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
       setStatus({ state: 'FILLING_FIELDS', currentAction: 'Filling unanswered fields' });
       completedFields = 0;
       for (const field of fields) {
-        if (hasMeaningfulValue(field.current_value) && field.validation_status !== 'invalid') {
+        if (stopped || paused || generation !== sessionGeneration) {
+          running = false;
+          return;
+        }
+        const decision = decisions.find((item) => item.field_id === field.field_id);
+        if (
+          decision?.validation_status !== 'clear_optional' &&
+          hasMeaningfulValue(field.current_value) &&
+          field.validation_status !== 'invalid'
+        ) {
           completedFields += 1;
           continue;
         }
-        const decision = decisions.find((item) => item.field_id === field.field_id);
         if (!decision) {
           continue;
         }
@@ -339,7 +377,19 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
       const rescanned = answerableFields();
       const emptyRequired = rescanned.filter((field) => field.required && !hasMeaningfulValue(field.current_value));
       if (errors.length === 0 && unresolvedRequired.length === 0 && emptyRequired.length === 0) {
+        navRetries = 0;
         break;
+      }
+      if (errors.length > 0 && loop >= 2) {
+        setStatus({
+          state: 'PAUSED',
+          paused: true,
+          currentAction: 'Validation errors remain unresolved',
+          lastError: errors.join('; '),
+        });
+        await recordHistory('PAUSED', '', errors.join('; '));
+        running = false;
+        return;
       }
       if (unresolvedRequired.length > 0 && loop >= 1) {
         setStatus({
@@ -402,13 +452,27 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
       const pendingRequired = answerableFields().filter(
         (field) => field.required && !hasMeaningfulValue(field.current_value),
       );
-      if (pendingRequired.length > 0) {
+      const errors = collectValidationErrors(document);
+      if (pendingRequired.length > 0 || errors.length > 0) {
+        navRetries += 1;
+        if (navRetries > MAX_NAV_RETRIES) {
+          setStatus({
+            state: 'PAUSED',
+            paused: true,
+            currentAction: 'Stopped navigation until required fields are valid',
+            lastError: [...pendingRequired.map((field) => field.question_text), ...errors].join(', '),
+          });
+          running = false;
+          return;
+        }
         setStatus({
-          state: 'PAUSED',
-          paused: true,
-          currentAction: 'Required fields are still empty',
-          lastError: pendingRequired.map((field) => field.question_text).join(', '),
+          state: 'RESOLVING_ERRORS',
+          currentAction: 'Resolving validation errors before navigation',
+          lastError: errors.join('; '),
         });
+        continue;
+      }
+      if (stopped || paused || generation !== sessionGeneration) {
         running = false;
         return;
       }
@@ -432,7 +496,7 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
 }
 
 async function maybeAutoStart(): Promise<void> {
-  if (running || stopped || completed || paused) {
+  if (running || stopped || completed || paused || suppressAutoStart || isAutomationBusy()) {
     return;
   }
   const prefs = await getAutomationPrefs().catch(() => null);
@@ -463,6 +527,7 @@ async function maybeAutoStart(): Promise<void> {
 }
 
 export function watchApplicationForm(): void {
+  installUserControlGuards(document);
   const schedule = () => {
     if (watchTimer !== undefined) {
       window.clearTimeout(watchTimer);

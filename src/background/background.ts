@@ -17,7 +17,7 @@ import {
   getWorkdayBasicProfileValues,
   getUserProfile,
 } from '../storage/profileStorage';
-import { backendJson, pairWithBackend } from '../shared/backend';
+import { backendJson, executeBackendRequest, pairWithBackend } from '../shared/backend';
 
 const RESTRICTED_URL_PREFIXES = [
   'chrome://',
@@ -370,6 +370,21 @@ chrome.runtime.onMessage.addListener(
     if (message.type === 'AUTOMATION_STATUS') {
       sendResponse({ ok: true, automation: message.status });
       return false;
+    }
+
+    if (message.type === 'BACKEND_REQUEST') {
+      void executeBackendRequest(message)
+        .then((result) => sendResponse(result))
+        .catch((error: unknown) => {
+          sendResponse({
+            ok: false,
+            requestId: message.requestId,
+            status: 0,
+            body: '',
+            error: error instanceof Error ? error.message : 'Application API request failed',
+          });
+        });
+      return true;
     }
 
     if (message.type === 'ENSURE_PAIRED') {

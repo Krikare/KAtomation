@@ -23,8 +23,17 @@
     automaticApplication: true,
     automaticSubmission: false
   };
-  function isExtensionPage() {
+  function isExtensionContext() {
     return typeof location !== "undefined" && location.protocol === "chrome-extension:";
+  }
+  function createRequestId() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `req_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+  }
+  function logStage(stage, details) {
+    console.info("[katomation]", { stage, ...details });
   }
   async function ensurePaired() {
     const stored = await chrome.storage.local.get(TOKEN_STORAGE_KEY);
@@ -32,7 +41,7 @@
     if (typeof existing === "string" && existing.trim()) {
       return existing.trim();
     }
-    if (isExtensionPage()) {
+    if (isExtensionContext()) {
       return pairWithBackend();
     }
     const response = await chrome.runtime.sendMessage({ type: "ENSURE_PAIRED" });
@@ -45,10 +54,16 @@
     return ensurePaired();
   }
   async function pairWithBackend() {
+    if (!isExtensionContext()) {
+      throw new Error("Pairing must run in the extension service worker.");
+    }
+    const requestId = createRequestId();
+    logStage("pair_start", { requestId, context: "extension" });
     const response = await fetch(`${BACKEND_BASE}/v1/pair`, {
       method: "GET",
       headers: { Accept: "application/json" }
     });
+    logStage("pair_finish", { requestId, status: response.status });
     if (!response.ok) {
       throw new Error("Unable to pair with the local KAtomation backend.");
     }
@@ -59,20 +74,90 @@
     await chrome.storage.local.set({ [TOKEN_STORAGE_KEY]: payload.token });
     return payload.token;
   }
+  function headersToRecord(headers) {
+    const record = {};
+    headers.forEach((value, key) => {
+      if (key.toLowerCase() !== "authorization") {
+        record[key] = value;
+      }
+    });
+    return record;
+  }
+  async function proxyBackendFetch(path, init = {}) {
+    const requestId = createRequestId();
+    const method = (init.method || "GET").toUpperCase();
+    const headers = new Headers(init.headers);
+    if (!headers.has("Accept")) {
+      headers.set("Accept", "application/json");
+    }
+    logStage("content_proxy_start", {
+      requestId,
+      path,
+      method,
+      context: "content_script",
+      pageOrigin: typeof location !== "undefined" ? location.origin : ""
+    });
+    const proxyMessage = {
+      type: "BACKEND_REQUEST",
+      requestId,
+      path,
+      method,
+      headers: headersToRecord(headers)
+    };
+    if (typeof init.body === "string") {
+      proxyMessage.body = init.body;
+    }
+    const proxied = await chrome.runtime.sendMessage(proxyMessage);
+    if (!proxied) {
+      logStage("content_proxy_finish", { requestId, path, status: 0, error: "No background response" });
+      throw new Error("Application API proxy returned no response.");
+    }
+    logStage("content_proxy_finish", {
+      requestId,
+      path,
+      status: proxied.status,
+      error: proxied.error || ""
+    });
+    if (proxied.error && proxied.status === 0) {
+      throw new Error(proxied.error);
+    }
+    return new Response(proxied.body, {
+      status: proxied.status || 502,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
   async function backendFetch(path, init = {}) {
+    if (!isExtensionContext()) {
+      return proxyBackendFetch(path, init);
+    }
+    const requestId = createRequestId();
     const token = await getBackendToken();
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${token}`);
     if (!headers.has("Accept")) {
       headers.set("Accept", "application/json");
     }
-    return fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+    logStage("extension_fetch_start", {
+      requestId,
+      path,
+      method: (init.method || "GET").toUpperCase(),
+      context: "extension"
+    });
+    let response = await fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+    if (response.status === 401) {
+      await chrome.storage.local.remove(TOKEN_STORAGE_KEY);
+      const refreshed = await pairWithBackend();
+      headers.set("Authorization", `Bearer ${refreshed}`);
+      response = await fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+    }
+    logStage("extension_fetch_finish", { requestId, path, status: response.status });
+    return response;
   }
   async function backendJson(path, init = {}) {
     const response = await backendFetch(path, init);
     if (!response.ok) {
       const detail = await response.text();
-      throw new Error(`Backend ${path} failed: ${response.status} ${detail}`);
+      throw new Error(`Application API ${path} failed: ${response.status} ${detail}`);
     }
     return await response.json();
   }
@@ -113,6 +198,14 @@
     setText("field-counts", `${status.completedFields} / ${status.detectedFields}`);
     setText("current-action", status.currentAction || status.state);
     setText("state-label", status.lastError || `State: ${status.state}`);
+    const apiFailed = /application api|failed to fetch|proxy/i.test(`${status.currentAction} ${status.lastError}`);
+    if (apiFailed) {
+      setText("application-api-status", "Failed");
+    } else if (status.backendConnected || status.detectedFields > 0) {
+      setText("application-api-status", "Ready");
+    } else {
+      setText("application-api-status", "Idle");
+    }
     const bar = document.getElementById("progress-bar");
     if (bar) {
       bar.style.width = `${Math.max(0, Math.min(100, status.progress))}%`;
@@ -203,7 +296,13 @@
       });
     }
     document.getElementById("start-btn")?.addEventListener("click", () => {
-      void sendTabCommand("START_AUTOMATION");
+      void (async () => {
+        await sendTabCommand("START_AUTOMATION");
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          await refreshAutomation();
+        }
+      })();
     });
     document.getElementById("pause-btn")?.addEventListener("click", () => {
       void sendTabCommand("PAUSE_AUTOMATION");

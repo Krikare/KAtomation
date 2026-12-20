@@ -67,6 +67,7 @@ def status(request: Request) -> dict[str, Any]:
         "profile_configured": bool(profile.personal.email or profile.personal.first_name),
         "automatic_application": profile.automation.automatic_application,
         "automatic_submission": profile.automation.automatic_submission,
+        "storage_kind": services["config"].storage_kind,
     }
 
 

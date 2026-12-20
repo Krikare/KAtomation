@@ -39,6 +39,51 @@ def _norm(value: str) -> str:
     return re.sub(r"\s+", " ", (value or "").strip().lower())
 
 
+SOURCE_EQUIVALENTS = {
+    "company careers site": {
+        "company careers site",
+        "careers website",
+        "company website",
+        "corporate website",
+        "career portal",
+        "company career site",
+        "employer website",
+        "company site",
+    }
+}
+
+
+def match_country_code_option(answer: str, options: list[str]) -> str | None:
+    digits = "".join(ch for ch in (answer or "") if ch.isdigit())
+    if digits:
+        for option in options:
+            option_digits = "".join(ch for ch in option if ch.isdigit())
+            if option_digits == digits or option_digits.endswith(digits) or digits.endswith(option_digits):
+                return option
+            if digits == "91" and "india" in option.lower():
+                return option
+    return match_option(answer, options)
+
+
+def match_source_option(answer: str, options: list[str]) -> str | None:
+    target = _norm(answer)
+    equivalents = set()
+    for canonical, aliases in SOURCE_EQUIVALENTS.items():
+        if target == canonical or target in aliases:
+            equivalents = aliases | {canonical}
+            break
+    if not equivalents:
+        equivalents = {target} if target else set()
+    normalized = [(_norm(opt), opt) for opt in options if str(opt).strip()]
+    for key, original in normalized:
+        if key in equivalents:
+            return original
+    for key, original in normalized:
+        if any(alias in key or key in alias for alias in equivalents if alias):
+            return original
+    return match_option(answer, options)
+
+
 def match_option(answer: str, options: list[str], *, threshold: int = 78) -> str | None:
     if not options:
         return None

@@ -150,7 +150,15 @@ export type ExtensionMessage =
   | { type: 'AUTOMATION_STATUS'; status: unknown }
   | { type: 'GET_BACKEND_STATUS' }
   | { type: 'GET_HISTORY' }
-  | { type: 'ENSURE_PAIRED' };
+  | { type: 'ENSURE_PAIRED' }
+  | {
+      type: 'BACKEND_REQUEST';
+      requestId: string;
+      path: string;
+      method?: string;
+      headers?: Record<string, string>;
+      body?: string;
+    };
 
 export type ExtensionMessageResponse =
   | { ok: true; detection: PlatformDetectionResult }
@@ -160,4 +168,5 @@ export type ExtensionMessageResponse =
   | { ok: true; backend: unknown }
   | { ok: true; history: unknown }
   | { ok: true; token: string }
+  | { ok: boolean; requestId: string; status: number; body: string; error?: string }
   | { ok: false; error: string };

@@ -11,11 +11,20 @@ from fastapi.testclient import TestClient
 os.environ["KATOMATION_DISABLE_KEYRING"] = "1"
 
 
-@pytest.fixture()
-def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("KATOMATION_DATA_DIR", str(tmp_path / "data"))
+@pytest.fixture(autouse=True)
+def isolate_from_production(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("KATOMATION_DATA_DIR", str(data_dir))
     monkeypatch.setenv("KATOMATION_DISABLE_KEYRING", "1")
-    return tmp_path / "data"
+    from app.config import assert_test_data_dir
+
+    assert_test_data_dir(data_dir)
+    return data_dir
+
+
+@pytest.fixture()
+def data_dir(isolate_from_production: Path) -> Path:
+    return isolate_from_production
 
 
 @pytest.fixture()

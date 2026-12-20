@@ -27,11 +27,34 @@ def _parse_port(raw_port: str | None) -> int:
     return port
 
 
+PRODUCTION_DATA_DIR = (Path.home() / ".katomation").resolve()
+FIXTURE_IDENTITY_MARKERS = (
+    "ada lovelace",
+    "ada.lovelace@example.com",
+    "4155550199",
+    "northwind labs",
+)
+
+
 def _data_dir() -> Path:
     override = os.getenv("KATOMATION_DATA_DIR", "").strip()
     if override:
         return Path(override).expanduser().resolve()
-    return (Path.home() / ".katomation").resolve()
+    return PRODUCTION_DATA_DIR
+
+
+def is_production_data_dir(path: Path | None = None) -> bool:
+    resolved = (path or _data_dir()).expanduser().resolve()
+    return resolved == PRODUCTION_DATA_DIR
+
+
+def assert_test_data_dir(path: Path) -> None:
+    resolved = path.expanduser().resolve()
+    if resolved == PRODUCTION_DATA_DIR:
+        raise RuntimeError("Refusing to use the production KAtomation data directory for tests.")
+    home = Path.home().resolve()
+    if resolved == home:
+        raise RuntimeError("Refusing to use the home directory as a test data directory.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +74,7 @@ class AgentConfig:
     confidence_threshold: float = 0.42
     margin_threshold: float = 0.08
     bind_loopback_only: bool = True
+    storage_kind: str = "production"
 
 
 def load_config() -> AgentConfig:
@@ -81,4 +105,5 @@ def load_config() -> AgentConfig:
         confidence_threshold=threshold,
         margin_threshold=margin,
         bind_loopback_only=True,
+        storage_kind="production" if is_production_data_dir(data_dir) else "isolated",
     )

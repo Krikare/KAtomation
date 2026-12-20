@@ -253,8 +253,17 @@
   // src/shared/backend.ts
   var BACKEND_BASE = "http://127.0.0.1:8765";
   var TOKEN_STORAGE_KEY = "katomation_backend_token";
-  function isExtensionPage() {
+  function isExtensionContext() {
     return typeof location !== "undefined" && location.protocol === "chrome-extension:";
+  }
+  function createRequestId() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `req_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+  }
+  function logStage(stage, details) {
+    console.info("[katomation]", { stage, ...details });
   }
   async function ensurePaired() {
     const stored = await chrome.storage.local.get(TOKEN_STORAGE_KEY);
@@ -262,7 +271,7 @@
     if (typeof existing === "string" && existing.trim()) {
       return existing.trim();
     }
-    if (isExtensionPage()) {
+    if (isExtensionContext()) {
       return pairWithBackend();
     }
     const response = await chrome.runtime.sendMessage({ type: "ENSURE_PAIRED" });
@@ -275,10 +284,16 @@
     return ensurePaired();
   }
   async function pairWithBackend() {
+    if (!isExtensionContext()) {
+      throw new Error("Pairing must run in the extension service worker.");
+    }
+    const requestId = createRequestId();
+    logStage("pair_start", { requestId, context: "extension" });
     const response = await fetch(`${BACKEND_BASE}/v1/pair`, {
       method: "GET",
       headers: { Accept: "application/json" }
     });
+    logStage("pair_finish", { requestId, status: response.status });
     if (!response.ok) {
       throw new Error("Unable to pair with the local KAtomation backend.");
     }
@@ -289,20 +304,90 @@
     await chrome.storage.local.set({ [TOKEN_STORAGE_KEY]: payload.token });
     return payload.token;
   }
+  function headersToRecord(headers) {
+    const record = {};
+    headers.forEach((value, key) => {
+      if (key.toLowerCase() !== "authorization") {
+        record[key] = value;
+      }
+    });
+    return record;
+  }
+  async function proxyBackendFetch(path, init = {}) {
+    const requestId = createRequestId();
+    const method = (init.method || "GET").toUpperCase();
+    const headers = new Headers(init.headers);
+    if (!headers.has("Accept")) {
+      headers.set("Accept", "application/json");
+    }
+    logStage("content_proxy_start", {
+      requestId,
+      path,
+      method,
+      context: "content_script",
+      pageOrigin: typeof location !== "undefined" ? location.origin : ""
+    });
+    const proxyMessage = {
+      type: "BACKEND_REQUEST",
+      requestId,
+      path,
+      method,
+      headers: headersToRecord(headers)
+    };
+    if (typeof init.body === "string") {
+      proxyMessage.body = init.body;
+    }
+    const proxied = await chrome.runtime.sendMessage(proxyMessage);
+    if (!proxied) {
+      logStage("content_proxy_finish", { requestId, path, status: 0, error: "No background response" });
+      throw new Error("Application API proxy returned no response.");
+    }
+    logStage("content_proxy_finish", {
+      requestId,
+      path,
+      status: proxied.status,
+      error: proxied.error || ""
+    });
+    if (proxied.error && proxied.status === 0) {
+      throw new Error(proxied.error);
+    }
+    return new Response(proxied.body, {
+      status: proxied.status || 502,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
   async function backendFetch(path, init = {}) {
+    if (!isExtensionContext()) {
+      return proxyBackendFetch(path, init);
+    }
+    const requestId = createRequestId();
     const token = await getBackendToken();
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${token}`);
     if (!headers.has("Accept")) {
       headers.set("Accept", "application/json");
     }
-    return fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+    logStage("extension_fetch_start", {
+      requestId,
+      path,
+      method: (init.method || "GET").toUpperCase(),
+      context: "extension"
+    });
+    let response = await fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+    if (response.status === 401) {
+      await chrome.storage.local.remove(TOKEN_STORAGE_KEY);
+      const refreshed = await pairWithBackend();
+      headers.set("Authorization", `Bearer ${refreshed}`);
+      response = await fetch(`${BACKEND_BASE}${path}`, { ...init, headers });
+    }
+    logStage("extension_fetch_finish", { requestId, path, status: response.status });
+    return response;
   }
   async function backendJson(path, init = {}) {
     const response = await backendFetch(path, init);
     if (!response.ok) {
       const detail = await response.text();
-      throw new Error(`Backend ${path} failed: ${response.status} ${detail}`);
+      throw new Error(`Application API ${path} failed: ${response.status} ${detail}`);
     }
     return await response.json();
   }
@@ -923,6 +1008,25 @@
       populateProfileForm(savedProfile);
       applicationAnswers = savedAnswers;
       renderAnswersList();
+      try {
+        const backendProfile = await backendJson("/v1/profile");
+        const personal = backendProfile.personal || {};
+        const application = backendProfile.application || {};
+        const setValue = (id, value) => {
+          const el = document.getElementById(id);
+          if (el && value) {
+            el.value = value;
+          }
+        };
+        setValue("phoneCountryCode", personal.phone_country_code || "");
+        setValue("phoneDeviceType", application.phone_device_type || "");
+        setValue("phoneExtension", application.phone_extension || "None");
+        setValue("careerStatus", application.career_status || "");
+        setValue("previouslyWorked", application.previously_worked_for_employer || "");
+        setValue("formerEmployee", application.former_employee || "");
+        setValue("preferredJobSource", application.preferred_job_source || "");
+      } catch {
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to load saved data from local storage.";
       setStatus("save-status", message, "error");
@@ -974,7 +1078,18 @@
           const careerGoals = document.getElementById("careerGoals")?.value || "";
           const motivations = document.getElementById("motivations")?.value || "";
           const disclosure = document.getElementById("disclosurePreference")?.value || "prefer_not_to_say";
+          const phoneCountryCode = document.getElementById("phoneCountryCode")?.value || "";
+          const phoneDeviceType = document.getElementById("phoneDeviceType")?.value || "";
+          const phoneExtension = document.getElementById("phoneExtension")?.value || "";
+          const careerStatus = document.getElementById("careerStatus")?.value || "";
+          const previouslyWorked = document.getElementById("previouslyWorked")?.value || "";
+          const formerEmployee = document.getElementById("formerEmployee")?.value || "";
+          const preferredJobSource = document.getElementById("preferredJobSource")?.value || "";
           const current = await backendJson("/v1/profile");
+          const personal = {
+            ...current.personal || {},
+            phone_country_code: phoneCountryCode
+          };
           const preferences = {
             ...current.preferences || {},
             work_authorized: workAuthorized,
@@ -982,6 +1097,15 @@
             notice_period: noticePeriod,
             expected_salary: expectedSalary,
             salary_currency: salaryCurrency
+          };
+          const application = {
+            ...current.application || {},
+            career_status: careerStatus,
+            previously_worked_for_employer: previouslyWorked,
+            former_employee: formerEmployee,
+            preferred_job_source: preferredJobSource,
+            phone_device_type: phoneDeviceType,
+            phone_extension: /^(none|n\/a)?$/i.test(phoneExtension.trim()) ? "" : phoneExtension.trim()
           };
           const demographics = {
             ...current.demographics || {},
@@ -995,7 +1119,7 @@
           await backendJson("/v1/profile", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...current, preferences, demographics, open_ended: openEnded })
+            body: JSON.stringify({ ...current, personal, preferences, demographics, open_ended: openEnded, application })
           });
           setStatus("save-status", "Profile saved locally and synced to the backend.", "success");
         } catch {

@@ -18,8 +18,14 @@ from app.ml.inference import QuestionClassifier
 from app.profile.models import UserProfile
 from app.reasoning.dates import detect_date_format, format_date, parse_partial_date
 from app.reasoning.experience import experience_band, relevant_years, total_months, total_years
-from app.reasoning.formatters import format_address, format_salary, normalize_phone
-from app.reasoning.options import authorization_option, match_option, sponsorship_option
+from app.reasoning.formatters import format_address, format_salary, international_phone, national_phone
+from app.reasoning.options import (
+    authorization_option,
+    match_country_code_option,
+    match_option,
+    match_source_option,
+    sponsorship_option,
+)
 from app.reasoning.precedence import choose_value
 from app.reasoning.templates import build_open_ended
 from app.resume.models import ParsedResume
@@ -71,6 +77,48 @@ def _previous_job(profile: UserProfile):
     return previous[0] if previous else None
 
 
+NON_EMPLOYEE_TYPES = {"internship", "intern", "project", "academic", "volunteer", "freelance"}
+
+
+def _is_employee_record(record) -> bool:
+    employment_type = (record.employment_type or "").strip().lower()
+    title = (record.job_title or "").strip().lower()
+    if employment_type in NON_EMPLOYEE_TYPES:
+        return False
+    if "intern" in title or "internship" in title:
+        return False
+    return True
+
+
+def _employee_records(profile: UserProfile):
+    return [item for item in profile.employment if _is_employee_record(item)]
+
+
+def _previously_employed_here(profile: UserProfile, job: JobAnalysis | None) -> str:
+    company = (job.company_name if job else "").strip().lower()
+    if company:
+        for record in _employee_records(profile):
+            if record.company.strip().lower() == company:
+                return "yes"
+    preferred = profile.application.previously_worked_for_employer or profile.application.former_employee
+    if preferred in {"yes", "no"}:
+        return preferred
+    return ""
+
+
+def _currently_employed(profile: UserProfile) -> str:
+    employees = _employee_records(profile)
+    if any(item.currently_working for item in employees):
+        return "yes"
+    if profile.application.career_status.strip().lower() == "fresher":
+        return "no"
+    if employees:
+        return "no"
+    if profile.employment:
+        return "no"
+    return ""
+
+
 def _latest_education(profile: UserProfile):
     return profile.education[0] if profile.education else None
 
@@ -101,7 +149,15 @@ def _resume_value(category: str, resume: ParsedResume | None) -> str:
     return mapping.get(category, "")
 
 
-def _profile_value(category: str, profile: UserProfile, job: JobAnalysis | None, question: str, field_type: str) -> str:
+def _profile_value(
+    category: str,
+    profile: UserProfile,
+    job: JobAnalysis | None,
+    question: str,
+    field_type: str,
+    *,
+    separate_country_code: bool = False,
+) -> str:
     p = profile.personal
     prefs = profile.preferences
     demo = profile.demographics
@@ -117,8 +173,18 @@ def _profile_value(category: str, profile: UserProfile, job: JobAnalysis | None,
         "preferred_name": p.preferred_name or p.first_name,
         "full_name": _full_name(profile),
         "email": p.email,
-        "phone_number": normalize_phone(p.phone, p.phone_country_code),
+        "phone_number": (
+            national_phone(p.phone, p.phone_country_code)
+            if separate_country_code and "international" not in question.lower()
+            else international_phone(p.phone, p.phone_country_code)
+        ),
         "phone_country_code": p.phone_country_code,
+        "phone_extension": ""
+        if (profile.application.phone_extension or "").strip().lower() in {"", "none", "n/a", "na"}
+        else profile.application.phone_extension.strip(),
+        "phone_device_type": profile.application.phone_device_type,
+        "how_did_you_hear": profile.application.preferred_job_source,
+        "previously_employed_here": _previously_employed_here(profile, job),
         "address": p.address,
         "address_line_2": p.address_line_2,
         "city": p.city,
@@ -131,7 +197,7 @@ def _profile_value(category: str, profile: UserProfile, job: JobAnalysis | None,
         "previous_company": previous.company if previous else "",
         "previous_job_title": previous.job_title if previous else "",
         "employment_type": current.employment_type if current else "",
-        "currently_employed": "yes" if current and current.currently_working else ("no" if profile.employment else ""),
+        "currently_employed": _currently_employed(profile),
         "notice_period": prefs.notice_period,
         "expected_salary": format_salary(prefs.expected_salary, prefs.salary_currency, question),
         "current_salary": format_salary(prefs.current_salary, prefs.salary_currency, question),
@@ -259,8 +325,10 @@ class AnswerResolver:
         resume: ParsedResume | None = None,
         job: JobAnalysis | None = None,
         overrides: dict[str, str] | None = None,
+        sibling_categories: set[str] | None = None,
     ) -> AnswerDecision:
         overrides = overrides or {}
+        sibling_categories = sibling_categories or set()
         evidence: list[str] = []
 
         existing = (field.current_value or "").strip()
@@ -341,10 +409,32 @@ class AnswerResolver:
                 )
             return self._finalize(field, category, generated, "template", confidence, evidence)
 
-        profile_value = _profile_value(category, profile, job, field.question_text, field.field_type)
+        profile_value = _profile_value(
+            category,
+            profile,
+            job,
+            field.question_text,
+            field.field_type,
+            separate_country_code="phone_country_code" in sibling_categories,
+        )
         resume_value = _resume_value(category, resume)
+        if category in {"phone_number", "phone_country_code", "phone_extension", "phone_device_type", "email", "first_name", "last_name"}:
+            resume_value = ""
         value, source = choose_value(category, profile_value, resume_value)
         evidence.append(f"value_source:{source}")
+
+        if category == "phone_extension" and not value:
+            return AnswerDecision(
+                field_id=field.field_id,
+                category=category,
+                predicted_answer="",
+                source="profile",
+                confidence=confidence,
+                supporting_evidence=evidence + ["Verified profile has no phone extension."],
+                validation_status="clear_optional",
+                requires_user_input=False,
+                abstained=False,
+            )
 
         if category in {"visa_sponsorship", "require_sponsorship_now", "require_sponsorship_future"}:
             mapped = sponsorship_option(value, field.available_options, field.question_text)
@@ -356,6 +446,13 @@ class AnswerResolver:
             if mapped:
                 value = mapped
                 evidence.append("authorization_option_mapping")
+        elif category == "how_did_you_hear" and field.available_options:
+            mapped = match_source_option(value, field.available_options)
+            if mapped:
+                value = mapped
+                evidence.append("source_option_mapping")
+            else:
+                value = profile.application.preferred_job_source or value
 
         if not value:
             return AnswerDecision(
@@ -383,8 +480,15 @@ class AnswerResolver:
         option_match = None
         predicted = answer
         if field.available_options:
-            option_match = match_option(answer, field.available_options)
-            if option_match is None:
+            if category == "how_did_you_hear":
+                option_match = match_source_option(answer, field.available_options)
+            elif category == "phone_country_code":
+                option_match = match_country_code_option(answer, field.available_options)
+            else:
+                option_match = match_option(answer, field.available_options)
+            if option_match is None and category == "how_did_you_hear":
+                predicted = answer
+            elif option_match is None:
                 return AnswerDecision(
                     field_id=field.field_id,
                     category=category,
@@ -396,7 +500,8 @@ class AnswerResolver:
                     requires_user_input=field.required,
                     abstained=True,
                 )
-            predicted = option_match
+            else:
+                predicted = option_match
         return AnswerDecision(
             field_id=field.field_id,
             category=category,
@@ -418,4 +523,16 @@ class AnswerResolver:
         job: JobAnalysis | None = None,
         overrides: dict[str, str] | None = None,
     ) -> list[AnswerDecision]:
-        return [self.resolve_field(field, profile, resume, job, overrides) for field in fields]
+        sibling_categories: set[str] = set()
+        for field in fields:
+            ruled = None
+            if self.classifier is not None:
+                prediction = self.classifier.predict_one(field.question_text, field.section_context)
+                if not prediction.abstained:
+                    ruled = prediction.category
+            if ruled:
+                sibling_categories.add(ruled)
+        return [
+            self.resolve_field(field, profile, resume, job, overrides, sibling_categories)
+            for field in fields
+        ]

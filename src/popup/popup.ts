@@ -19,6 +19,14 @@ function renderAutomation(status: AutomationStatus): void {
   setText('field-counts', `${status.completedFields} / ${status.detectedFields}`);
   setText('current-action', status.currentAction || status.state);
   setText('state-label', status.lastError || `State: ${status.state}`);
+  const apiFailed = /application api|failed to fetch|proxy/i.test(`${status.currentAction} ${status.lastError}`);
+  if (apiFailed) {
+    setText('application-api-status', 'Failed');
+  } else if (status.backendConnected || status.detectedFields > 0) {
+    setText('application-api-status', 'Ready');
+  } else {
+    setText('application-api-status', 'Idle');
+  }
   const bar = document.getElementById('progress-bar');
   if (bar) {
     bar.style.width = `${Math.max(0, Math.min(100, status.progress))}%`;
@@ -120,7 +128,13 @@ async function initPopup(): Promise<void> {
   }
 
   document.getElementById('start-btn')?.addEventListener('click', () => {
-    void sendTabCommand('START_AUTOMATION');
+    void (async () => {
+      await sendTabCommand('START_AUTOMATION');
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        await refreshAutomation();
+      }
+    })();
   });
   document.getElementById('pause-btn')?.addEventListener('click', () => {
     void sendTabCommand('PAUSE_AUTOMATION');

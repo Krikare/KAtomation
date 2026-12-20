@@ -774,6 +774,26 @@ async function initOptionsPage(): Promise<void> {
     populateProfileForm(savedProfile);
     applicationAnswers = savedAnswers;
     renderAnswersList();
+    try {
+      const backendProfile = await backendJson<Record<string, unknown>>('/v1/profile');
+      const personal = (backendProfile.personal as Record<string, string>) || {};
+      const application = (backendProfile.application as Record<string, string>) || {};
+      const setValue = (id: string, value: string) => {
+        const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+        if (el && value) {
+          el.value = value;
+        }
+      };
+      setValue('phoneCountryCode', personal.phone_country_code || '');
+      setValue('phoneDeviceType', application.phone_device_type || '');
+      setValue('phoneExtension', application.phone_extension || 'None');
+      setValue('careerStatus', application.career_status || '');
+      setValue('previouslyWorked', application.previously_worked_for_employer || '');
+      setValue('formerEmployee', application.former_employee || '');
+      setValue('preferredJobSource', application.preferred_job_source || '');
+    } catch {
+      // Backend preferences remain optional until the local agent is running.
+    }
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'Unable to load saved data from local storage.';
@@ -830,7 +850,18 @@ async function initOptionsPage(): Promise<void> {
         const careerGoals = (document.getElementById('careerGoals') as HTMLTextAreaElement | null)?.value || '';
         const motivations = (document.getElementById('motivations') as HTMLTextAreaElement | null)?.value || '';
         const disclosure = (document.getElementById('disclosurePreference') as HTMLSelectElement | null)?.value || 'prefer_not_to_say';
+        const phoneCountryCode = (document.getElementById('phoneCountryCode') as HTMLInputElement | null)?.value || '';
+        const phoneDeviceType = (document.getElementById('phoneDeviceType') as HTMLInputElement | null)?.value || '';
+        const phoneExtension = (document.getElementById('phoneExtension') as HTMLInputElement | null)?.value || '';
+        const careerStatus = (document.getElementById('careerStatus') as HTMLSelectElement | null)?.value || '';
+        const previouslyWorked = (document.getElementById('previouslyWorked') as HTMLSelectElement | null)?.value || '';
+        const formerEmployee = (document.getElementById('formerEmployee') as HTMLSelectElement | null)?.value || '';
+        const preferredJobSource = (document.getElementById('preferredJobSource') as HTMLInputElement | null)?.value || '';
         const current = await backendJson<Record<string, unknown>>('/v1/profile');
+        const personal = {
+          ...((current.personal as Record<string, unknown>) || {}),
+          phone_country_code: phoneCountryCode,
+        };
         const preferences = {
           ...((current.preferences as Record<string, unknown>) || {}),
           work_authorized: workAuthorized,
@@ -838,6 +869,15 @@ async function initOptionsPage(): Promise<void> {
           notice_period: noticePeriod,
           expected_salary: expectedSalary,
           salary_currency: salaryCurrency,
+        };
+        const application = {
+          ...((current.application as Record<string, unknown>) || {}),
+          career_status: careerStatus,
+          previously_worked_for_employer: previouslyWorked,
+          former_employee: formerEmployee,
+          preferred_job_source: preferredJobSource,
+          phone_device_type: phoneDeviceType,
+          phone_extension: /^(none|n\/a)?$/i.test(phoneExtension.trim()) ? '' : phoneExtension.trim(),
         };
         const demographics = {
           ...((current.demographics as Record<string, unknown>) || {}),
@@ -851,7 +891,7 @@ async function initOptionsPage(): Promise<void> {
         await backendJson('/v1/profile', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...current, preferences, demographics, open_ended: openEnded }),
+          body: JSON.stringify({ ...current, personal, preferences, demographics, open_ended: openEnded, application }),
         });
         setStatus('save-status', 'Profile saved locally and synced to the backend.', 'success');
       } catch {
