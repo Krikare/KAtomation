@@ -42,12 +42,14 @@ def _norm(value: str) -> str:
 SOURCE_EQUIVALENTS = {
     "company careers site": {
         "company careers site",
+        "corporate careers site",
         "careers website",
+        "career page",
         "company website",
         "corporate website",
+        "employer website",
         "career portal",
         "company career site",
-        "employer website",
         "company site",
     }
 }
@@ -97,11 +99,11 @@ def match_option(answer: str, options: list[str], *, threshold: int = 78) -> str
     # Boolean / yes-no semantic mapping
     if target in {"yes", "true", "y"}:
         for key, original in normalized:
-            if key in YES_TOKENS or key.startswith("yes"):
+            if key in YES_TOKENS or re.match(r"^yes(?:\b|[,.:!])", key):
                 return original
     if target in {"no", "false", "n"}:
         for key, original in normalized:
-            if key in NO_TOKENS or key.startswith("no"):
+            if key in NO_TOKENS or re.match(r"^no(?:\b|[,.:!])", key):
                 return original
     if target in {"prefer_not_to_say", "prefer not to say"}:
         for key, original in normalized:

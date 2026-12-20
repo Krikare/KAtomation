@@ -134,7 +134,26 @@ export interface WorkdayAutofillBatchResult {
   results: AutofillFieldResult[];
 }
 
+export interface TabDiagnosticInfo {
+  connected: boolean;
+  tabId?: number;
+  url?: string;
+  version?: string;
+  loadedAt?: string;
+  state?: string;
+  error?: string;
+}
+
+export interface CommandAcknowledgement {
+  command: 'START_AUTOMATION' | 'RESUME_AUTOMATION' | 'PAUSE_AUTOMATION' | 'STOP_AUTOMATION';
+  accepted: boolean;
+  message: string;
+  tabId?: number;
+}
+
 export type ExtensionMessage =
+  | { type: 'PING' }
+  | { type: 'CHECK_TAB_CONNECTION' }
   | { type: 'DETECT_PLATFORM' }
   | { type: 'GET_PLATFORM_STATUS' }
   | { type: 'PLATFORM_DETECTION_REPORT'; detection: PlatformDetectionResult }
@@ -164,9 +183,20 @@ export type ExtensionMessageResponse =
   | { ok: true; detection: PlatformDetectionResult }
   | { ok: true; result: AutofillFieldResult }
   | { ok: true; batch: WorkdayAutofillBatchResult }
-  | { ok: true; automation: unknown }
+  | {
+      ok: true;
+      pong: {
+        type: 'PONG';
+        version: string;
+        loadedAt: string;
+        url: string;
+        state: string;
+      };
+    }
+  | { ok: true; connection: TabDiagnosticInfo }
+  | { ok: true; automation: unknown; ack?: CommandAcknowledgement; connection?: TabDiagnosticInfo }
   | { ok: true; backend: unknown }
   | { ok: true; history: unknown }
   | { ok: true; token: string }
   | { ok: boolean; requestId: string; status: number; body: string; error?: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; connection?: TabDiagnosticInfo };

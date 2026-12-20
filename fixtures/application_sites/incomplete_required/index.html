@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Incomplete Required Fields</title>
+    <style>
+      body { font-family: sans-serif; max-width: 760px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input { width: 100%; padding: 8px; margin-top: 4px; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Northwind Labs</p>
+    <h1 data-job-title>Software Engineer</h1>
+    <h2>My Information</h2>
+    <label for="first_name">First name *</label>
+    <input id="first_name" name="first_name" required />
+    <label for="favorite_compiler">What is your favorite compiler? *</label>
+    <input id="favorite_compiler" name="favorite_compiler" required />
+    <button type="button" id="next">Next</button>
+    <p id="nav-clicks">0</p>
+    <script>
+      let clicks = 0;
+      document.getElementById('next').onclick = () => {
+        clicks += 1;
+        document.getElementById('nav-clicks').textContent = String(clicks);
+      };
+    </script>
+  </body>
+</html>

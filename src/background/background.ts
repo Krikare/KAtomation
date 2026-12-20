@@ -10,6 +10,7 @@ import type {
   ExtensionMessage,
   ExtensionMessageResponse,
   PlatformDetectionResult,
+  TabDiagnosticInfo,
   WorkdayAutofillBatchResult,
 } from '../shared/types';
 import {
@@ -17,7 +18,12 @@ import {
   getWorkdayBasicProfileValues,
   getUserProfile,
 } from '../storage/profileStorage';
-import { backendJson, executeBackendRequest, pairWithBackend } from '../shared/backend';
+import {
+  backendJson,
+  executeBackendRequest,
+  isOriginAuthorized,
+  pairWithBackend,
+} from '../shared/backend';
 
 const RESTRICTED_URL_PREFIXES = [
   'chrome://',
@@ -31,6 +37,7 @@ const RESTRICTED_URL_PREFIXES = [
 ] as const;
 
 const tabDetectionCache = new Map<number, PlatformDetectionResult>();
+const tabInjectionInFlight = new Map<number, Promise<void>>();
 
 function isRestrictedUrl(url: string): boolean {
   const lower = url.toLowerCase();
@@ -103,8 +110,293 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 });
 
 async function getActiveTab(): Promise<chrome.tabs.Tab | undefined> {
-  const lastFocusedTabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  return lastFocusedTabs[0] ?? (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+  const normalLastFocused = await chrome.tabs.query({
+    active: true,
+    lastFocusedWindow: true,
+    windowType: 'normal',
+  });
+  const candidate =
+    normalLastFocused[0] ??
+    (await chrome.tabs.query({ active: true, currentWindow: true, windowType: 'normal' }))[0] ??
+    (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0] ??
+    (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+
+  if (candidate && (!candidate.url || !candidate.url.toLowerCase().startsWith('chrome-extension://'))) {
+    return candidate;
+  }
+
+  const allActive = await chrome.tabs.query({ active: true, windowType: 'normal' });
+  const webTab = allActive.find(
+    (tab) => !tab.url || !tab.url.toLowerCase().startsWith('chrome-extension://'),
+  );
+  return webTab ?? candidate;
+}
+
+function getExtensionVersion(): string {
+  try {
+    return chrome.runtime.getManifest?.().version ?? '1.0.0';
+  } catch {
+    return '1.0.0';
+  }
+}
+
+function formatErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.trim();
+  }
+  if (typeof error === 'string' && error.trim()) {
+    return error.trim();
+  }
+  return fallback;
+}
+
+async function pingTab(tab: chrome.tabs.Tab): Promise<TabDiagnosticInfo> {
+  const tabId = tab.id;
+  const tabUrl = tab.url ?? '';
+  if (tabId === undefined) {
+    return { connected: false, url: tabUrl, error: 'Active tab has no numeric tabId.' };
+  }
+  if (tabUrl && isRestrictedUrl(tabUrl)) {
+    return {
+      connected: false,
+      tabId,
+      url: tabUrl,
+      error: `Restricted page (${tabUrl.split('/')[0]}). Navigate to a job application tab.`,
+    };
+  }
+
+  try {
+    const response = (await chrome.tabs.sendMessage(tabId, {
+      type: 'PING',
+    } satisfies ExtensionMessage)) as ExtensionMessageResponse | undefined;
+
+    if (chrome.runtime?.lastError?.message) {
+      return {
+        connected: false,
+        tabId,
+        url: tabUrl,
+        error: chrome.runtime.lastError.message,
+      };
+    }
+
+    if (response?.ok && 'pong' in response) {
+      const expectedVersion = getExtensionVersion();
+      if (response.pong.version !== expectedVersion) {
+        return {
+          connected: false,
+          tabId,
+          url: response.pong.url || tabUrl,
+          version: response.pong.version,
+          loadedAt: response.pong.loadedAt,
+          state: response.pong.state,
+          error: `Stale content script build in tab (loaded v${response.pong.version}, extension v${expectedVersion}). Refresh the page.`,
+        };
+      }
+      return {
+        connected: true,
+        tabId,
+        url: response.pong.url || tabUrl,
+        version: response.pong.version,
+        loadedAt: response.pong.loadedAt,
+        state: response.pong.state,
+      };
+    }
+
+    return {
+      connected: false,
+      tabId,
+      url: tabUrl,
+      error: 'Content script returned an invalid PING response.',
+    };
+  } catch (error) {
+    return {
+      connected: false,
+      tabId,
+      url: tabUrl,
+      error: formatErrorMessage(error, 'Could not reach content script in active tab.'),
+    };
+  }
+}
+
+async function isAuthorizedTabUrl(rawUrl: string): Promise<boolean> {
+  if (!rawUrl || isRestrictedUrl(rawUrl) || !/^https?:\/\//i.test(rawUrl)) {
+    return false;
+  }
+  try {
+    const origin = new URL(rawUrl).origin;
+    return await isOriginAuthorized(origin);
+  } catch {
+    return false;
+  }
+}
+
+async function injectContentScriptOnce(tabId: number): Promise<void> {
+  const existing = tabInjectionInFlight.get(tabId);
+  if (existing) {
+    return existing;
+  }
+  const job = (async () => {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ['content/content.js'],
+    });
+  })().finally(() => {
+    tabInjectionInFlight.delete(tabId);
+  });
+  tabInjectionInFlight.set(tabId, job);
+  return job;
+}
+
+async function checkActiveTabConnection(): Promise<ExtensionMessageResponse> {
+  const tab = await getActiveTab();
+  if (!tab || tab.id === undefined) {
+    return {
+      ok: true,
+      connection: { connected: false, error: 'No active browser tab found.' },
+    };
+  }
+  const connection = await pingTab(tab);
+  return { ok: true, connection };
+}
+
+async function forwardTabAutomationCommand(
+  message: Extract<
+    ExtensionMessage,
+    {
+      type:
+        | 'GET_AUTOMATION_STATUS'
+        | 'PAUSE_AUTOMATION'
+        | 'STOP_AUTOMATION'
+        | 'START_AUTOMATION'
+        | 'RESUME_AUTOMATION';
+    }
+  >,
+): Promise<ExtensionMessageResponse> {
+  const tab = await getActiveTab();
+  if (!tab || tab.id === undefined) {
+    return {
+      ok: false,
+      error: 'No active browser tab found.',
+      connection: { connected: false, error: 'No active browser tab found.' },
+    };
+  }
+
+  const initialUrl = tab.url ?? '';
+  if (initialUrl && isRestrictedUrl(initialUrl)) {
+    const err = `Restricted page (${initialUrl.split('/')[0]}). Switch to an application tab.`;
+    return {
+      ok: false,
+      error: err,
+      connection: { connected: false, tabId: tab.id, url: initialUrl, error: err },
+    };
+  }
+
+  const isControlCommand =
+    message.type === 'START_AUTOMATION' ||
+    message.type === 'RESUME_AUTOMATION' ||
+    message.type === 'PAUSE_AUTOMATION' ||
+    message.type === 'STOP_AUTOMATION';
+
+  if (isControlCommand && initialUrl && !(await isAuthorizedTabUrl(initialUrl))) {
+    const err = `Active tab (${new URL(initialUrl).hostname}) is not an authorized application page.`;
+    return {
+      ok: false,
+      error: err,
+      connection: { connected: false, tabId: tab.id, url: initialUrl, error: err },
+    };
+  }
+
+  let connection = await pingTab(tab);
+  const canRecoverByInjection =
+    !connection.connected &&
+    isControlCommand &&
+    (!initialUrl || /^https?:\/\//i.test(initialUrl));
+
+  if (canRecoverByInjection && typeof chrome.scripting?.executeScript === 'function') {
+    try {
+      await injectContentScriptOnce(tab.id);
+      connection = await pingTab(tab);
+    } catch (injectError) {
+      const detail = formatErrorMessage(injectError, 'Failed to inject content script into active tab.');
+      return {
+        ok: false,
+        error: `Content script unreachable on tab ${tab.id}${initialUrl ? ` (${initialUrl})` : ''}: ${detail}`,
+        connection: { ...connection, error: detail },
+      };
+    }
+  }
+
+  if (!connection.connected) {
+    const detail = connection.error || 'Content script is not connected to the active tab.';
+    return {
+      ok: false,
+      error: `Tab ${tab.id} disconnected: ${detail}`,
+      connection,
+    };
+  }
+
+  const resolvedUrl = connection.url || initialUrl;
+  if (isControlCommand && resolvedUrl && !(await isAuthorizedTabUrl(resolvedUrl))) {
+    const err = `Active tab (${new URL(resolvedUrl).hostname}) is not an authorized application page.`;
+    return {
+      ok: false,
+      error: err,
+      connection: { ...connection, connected: false, error: err },
+    };
+  }
+
+  try {
+    const response = (await chrome.tabs.sendMessage(tab.id, message)) as
+      | ExtensionMessageResponse
+      | undefined;
+    if (chrome.runtime?.lastError?.message) {
+      const detail = chrome.runtime.lastError.message;
+      return {
+        ok: false,
+        error: detail,
+        connection: { ...connection, connected: false, error: detail },
+      };
+    }
+    if (!response) {
+      return {
+        ok: false,
+        error: `No acknowledgement from content script on tab ${tab.id} for ${message.type}.`,
+        connection: { ...connection, connected: false, error: 'No response from content script.' },
+      };
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: 'error' in response ? response.error : `Command ${message.type} rejected.`,
+        connection,
+      };
+    }
+    if (isControlCommand && (!('ack' in response) || !response.ack?.accepted)) {
+      return {
+        ok: false,
+        error: `Command ${message.type} did not return a valid acknowledgement from tab ${tab.id}.`,
+        connection,
+      };
+    }
+    if ('automation' in response) {
+      return {
+        ...response,
+        connection,
+      };
+    }
+    return {
+      ok: false,
+      error: `Unexpected response payload from content script for ${message.type}.`,
+      connection,
+    };
+  } catch (error) {
+    const detail = formatErrorMessage(error, `Failed to deliver ${message.type} to tab ${tab.id}.`);
+    return {
+      ok: false,
+      error: detail,
+      connection: { ...connection, connected: false, error: detail },
+    };
+  }
 }
 
 async function resolveActiveTabPlatform(): Promise<ExtensionMessageResponse> {
@@ -423,6 +715,20 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
 
+    if (message.type === 'CHECK_TAB_CONNECTION') {
+      void checkActiveTabConnection()
+        .then(sendResponse)
+        .catch((error: unknown) => {
+          const messageText = formatErrorMessage(error, 'Failed to check active tab connection.');
+          sendResponse({
+            ok: false,
+            error: messageText,
+            connection: { connected: false, error: messageText },
+          });
+        });
+      return true;
+    }
+
     if (
       message.type === 'GET_AUTOMATION_STATUS' ||
       message.type === 'PAUSE_AUTOMATION' ||
@@ -430,19 +736,14 @@ chrome.runtime.onMessage.addListener(
       message.type === 'START_AUTOMATION' ||
       message.type === 'RESUME_AUTOMATION'
     ) {
-      void getActiveTab()
-        .then(async (tab) => {
-          if (!tab?.id) {
-            sendResponse({ ok: false, error: 'No active tab' });
-            return;
-          }
-          const response = (await chrome.tabs.sendMessage(tab.id, message)) as ExtensionMessageResponse;
-          sendResponse(response ?? { ok: false, error: 'No content script response' });
-        })
+      void forwardTabAutomationCommand(message)
+        .then(sendResponse)
         .catch((error: unknown) => {
+          const messageText = formatErrorMessage(error, 'Unable to reach the application tab');
           sendResponse({
             ok: false,
-            error: error instanceof Error ? error.message : 'Unable to reach the application tab',
+            error: messageText,
+            connection: { connected: false, error: messageText },
           });
         });
       return true;

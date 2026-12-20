@@ -56,7 +56,6 @@ export function installUserControlGuards(doc: Document = document): void {
   };
   doc.addEventListener('input', onUserEdit, true);
   doc.addEventListener('change', onUserEdit, true);
-  doc.addEventListener('focusin', onUserEdit, true);
 }
 
 export function resetUserControlForTests(): void {

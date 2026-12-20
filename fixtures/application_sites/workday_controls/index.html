@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Interaction Controls</title>
+    <style>
+      body { font-family: sans-serif; max-width: 760px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input, select, textarea { width: 100%; padding: 8px; margin-top: 4px; }
+      .error { color: #b00020; }
+      [hidden] { display: none !important; }
+      .page { display: none; }
+      .page.active { display: block; }
+      [role="option"], [role="treeitem"] { padding: 6px; cursor: pointer; }
+      #source-menu, #source-nested, #search-list { border: 1px solid #ccc; padding: 8px; margin-top: 4px; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Example Employer</p>
+    <h1 data-job-title>Data Analyst</h1>
+    <article data-job-description>Workday-style fixture for dropdowns, radios, and multipage navigation.</article>
+
+    <section class="page active" data-step="info" data-automation-id="contactInformationPage">
+      <h2>My Information</h2>
+      <label for="first_name">First name *</label>
+      <input id="first_name" name="first_name" required />
+
+      <label for="phone_device">Phone Device Type *</label>
+      <select id="phone_device" name="phone_device" required>
+        <option value="">Select</option>
+        <option>Mobile</option>
+        <option>Landline</option>
+      </select>
+
+      <label id="search-label" for="source_search">How Did You Hear About Us? *</label>
+      <input id="source_search" name="source_search" role="combobox" aria-autocomplete="list" aria-controls="search-list" aria-labelledby="search-label" aria-required="true" placeholder="Search" />
+      <div id="search-list" role="listbox" hidden>
+        <div role="option">Company Careers Site</div>
+        <div role="option">LinkedIn</div>
+        <div role="option">Indeed</div>
+      </div>
+      <div id="search-error" class="error" hidden>How Did You Hear About Us? is required.</div>
+
+      <label id="hier-label">Recruiting source *</label>
+      <button type="button" id="source_hier" role="combobox" aria-labelledby="hier-label" aria-haspopup="listbox" aria-required="true">Select</button>
+      <div id="source-menu" role="listbox" hidden>
+        <div role="option" data-category="website">Company Website</div>
+        <div role="option" data-category="other">Other</div>
+      </div>
+      <div id="source-nested" role="listbox" hidden>
+        <div role="option">Careers Website</div>
+        <div role="option">Corporate Website</div>
+      </div>
+
+      <fieldset>
+        <legend>Have you previously worked for this company?</legend>
+        <label><input type="radio" name="prev_employed" value="Yes" required /> Yes</label>
+        <label><input type="radio" name="prev_employed" value="No" /> No</label>
+      </fieldset>
+      <div id="prev-error" class="error" hidden>Have you previously worked for this company? is required.</div>
+
+      <button type="button" id="next-info">Save and Continue</button>
+    </section>
+
+    <section class="page" data-step="questions" data-automation-id="applicationQuestionsPage">
+      <h2>Application Questions</h2>
+      <label for="auth">Are you authorized to work in this country? *</label>
+      <select id="auth" name="auth" required>
+        <option value="">Select</option>
+        <option>Yes</option>
+        <option>No</option>
+      </select>
+      <button type="button" id="next-questions">Continue</button>
+    </section>
+
+    <section class="page" data-step="review">
+      <h2>Review</h2>
+      <button type="button" id="submit">Submit Application</button>
+    </section>
+
+    <section id="confirm" hidden>
+      <h2>Thank you for applying</h2>
+      <p>Your application has been submitted. Confirmation number WD-CTRL-OK</p>
+    </section>
+
+    <script>
+      const pages = [...document.querySelectorAll('.page')];
+      function show(step) {
+        pages.forEach((page) => page.classList.toggle('active', page.dataset.step === step));
+      }
+      const search = document.getElementById('source_search');
+      const searchList = document.getElementById('search-list');
+      search.addEventListener('focus', () => { searchList.hidden = false; search.setAttribute('aria-expanded', 'true'); });
+      search.addEventListener('click', () => { searchList.hidden = false; search.setAttribute('aria-expanded', 'true'); });
+      search.addEventListener('input', () => {
+        searchList.hidden = false;
+        const query = search.value.trim().toLowerCase();
+        [...searchList.querySelectorAll('[role="option"]')].forEach((opt) => {
+          opt.hidden = Boolean(query) && !opt.textContent.toLowerCase().includes(query) && !'company careers site careers website'.includes(query);
+        });
+      });
+      searchList.addEventListener('click', (event) => {
+        const option = event.target.closest('[role="option"]');
+        if (!option) return;
+        search.value = option.textContent;
+        search.dataset.selected = option.textContent;
+        searchList.hidden = true;
+        search.setAttribute('aria-expanded', 'false');
+        document.getElementById('search-error').hidden = true;
+      });
+
+      const hier = document.getElementById('source_hier');
+      const menu = document.getElementById('source-menu');
+      const nested = document.getElementById('source-nested');
+      hier.addEventListener('click', () => {
+        menu.hidden = false;
+        nested.hidden = true;
+      });
+      menu.addEventListener('click', (event) => {
+        const option = event.target.closest('[role="option"]');
+        if (!option) return;
+        if (option.dataset.category === 'website') {
+          nested.hidden = false;
+          return;
+        }
+        hier.textContent = option.textContent;
+        menu.hidden = true;
+        nested.hidden = true;
+      });
+      nested.addEventListener('click', (event) => {
+        const option = event.target.closest('[role="option"]');
+        if (!option) return;
+        hier.textContent = option.textContent;
+        menu.hidden = true;
+        nested.hidden = true;
+      });
+
+      document.getElementById('next-info').onclick = () => {
+        const first = document.getElementById('first_name').value.trim();
+        const device = document.getElementById('phone_device').value;
+        const selectedSearch = search.dataset.selected || '';
+        const hierValue = hier.textContent;
+        const prev = document.querySelector('input[name="prev_employed"]:checked');
+        document.getElementById('search-error').hidden = Boolean(selectedSearch);
+        document.getElementById('prev-error').hidden = Boolean(prev);
+        if (!first || !device || !selectedSearch || hierValue === 'Select' || !prev) return;
+        show('questions');
+      };
+      document.getElementById('next-questions').onclick = () => {
+        if (!document.getElementById('auth').value) return;
+        show('review');
+      };
+      document.getElementById('submit').onclick = () => {
+        document.querySelectorAll('.page').forEach((page) => page.classList.remove('active'));
+        document.getElementById('confirm').hidden = false;
+      };
+    </script>
+  </body>
+</html>

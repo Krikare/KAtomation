@@ -32,7 +32,7 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     ("phone_country_code", re.compile(r"(phone|dial(ing)?|country|calling)\s*(country\s*)?code|isd code|country phone code")),
     ("phone_number", re.compile(r"^(phone|mobile|cell|telephone)(\s+number)?$|^contact number$")),
     ("how_did_you_hear", re.compile(r"how did you hear|how did you learn|source of (this )?application|job posting source|recruiting source|where did you (find|see|hear)")),
-    ("previously_employed_here", re.compile(r"previously (worked|employed)|former employee|worked (for|at) (us|this company|this employer)|prior employee|rehire")),
+    ("previously_employed_here", re.compile(r"previously (worked|employed)|former employee|worked (for|at) (us|this company|this employer)|worked for us before|prior employee|rehire|directly for this employer")),
     ("address_line_2", re.compile(r"address\s*(line)?\s*2|apartment|suite|unit number")),
     ("address", re.compile(r"^(street\s+)?address(\s+line\s*1)?$|mailing address|home address")),
     ("city", re.compile(r"^(city|town)(\s+of residence)?$")),

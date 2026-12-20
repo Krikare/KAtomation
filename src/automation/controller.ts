@@ -1,5 +1,5 @@
-import { fillField, collectValidationErrors } from './filler';
-import { detectApplicationForm, hasMeaningfulValue } from './formDetector';
+import { collectValidationErrors, fieldIsSatisfied, fillField } from './filler';
+import { detectApplicationForm, detectWorkflowStage, hasMeaningfulValue } from './formDetector';
 import {
   clickControl,
   detectConfirmation,
@@ -43,6 +43,8 @@ let stopped = false;
 let running = false;
 let completed = false;
 let suppressAutoStart = false;
+let pendingManualStart = false;
+let resumeAdvanceClicked = false;
 let sessionGeneration = 0;
 let navRetries = 0;
 let watchTimer: number | undefined;
@@ -78,6 +80,7 @@ export function resumeAutomation(): void {
   paused = false;
   stopped = false;
   suppressAutoStart = false;
+  pendingManualStart = true;
   setStatus({ paused: false, currentAction: 'Resumed' });
   if (!running) {
     void startAutomation({ manual: true });
@@ -89,8 +92,17 @@ export function stopAutomation(): void {
   paused = false;
   running = false;
   suppressAutoStart = true;
+  pendingManualStart = false;
+  resumeAdvanceClicked = false;
   sessionGeneration += 1;
   setStatus({ state: 'IDLE', currentAction: 'Stopped', paused: false });
+}
+
+function setPausedStatus(patch: Partial<AutomationStatus>): void {
+  paused = true;
+  pendingManualStart = false;
+  sessionGeneration += 1;
+  setStatus({ state: 'PAUSED', paused: true, ...patch });
 }
 
 function sessionCancelled(generation: number): boolean {
@@ -143,6 +155,60 @@ export async function parseUploadedCv(file: File): Promise<string> {
   });
   session.cvId = parsed.cv_id;
   return parsed.cv_id;
+}
+
+function isResumeHoldStage(stage: string): boolean {
+  return (
+    stage === 'WAITING_FOR_RESUME_UPLOAD' ||
+    stage === 'RESUME_UPLOAD_IN_PROGRESS' ||
+    stage === 'WAITING_FOR_PORTAL_RESUME_PROCESSING'
+  );
+}
+
+async function waitForApplicationForm(timeoutMs = 8000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const workflow = detectWorkflowStage(document, location.href);
+    if (workflow.workflowStage === 'APPLICATION_FORM_READY' && workflow.detected) {
+      return true;
+    }
+    if (workflow.workflowStage === 'WAITING_FOR_PORTAL_RESUME_PROCESSING') {
+      setStatus({
+        state: 'WAITING_FOR_PORTAL_RESUME_PROCESSING',
+        currentAction: workflow.reason,
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  return detectWorkflowStage(document, location.href).workflowStage === 'APPLICATION_FORM_READY';
+}
+
+async function advanceAfterSuccessfulResumeUpload(): Promise<boolean> {
+  const workflow = detectWorkflowStage(document, location.href);
+  if (workflow.workflowStage !== 'RESUME_UPLOAD_SUCCEEDED') {
+    return workflow.workflowStage === 'APPLICATION_FORM_READY';
+  }
+  setStatus({
+    state: 'RESUME_UPLOAD_SUCCEEDED',
+    currentAction: 'Resume uploaded successfully. Continuing to the application form.',
+  });
+  const next = findNextControl(document);
+  if (!next) {
+    setStatus({
+      state: 'RESUME_UPLOAD_SUCCEEDED',
+      currentAction: 'Resume uploaded successfully. Waiting for an enabled Next button.',
+    });
+    return false;
+  }
+  if (!resumeAdvanceClicked) {
+    if (stopped || paused) {
+      return false;
+    }
+    setStatus({ state: 'NAVIGATING', currentAction: 'Opening the application form after resume upload' });
+    clickControl(next);
+    resumeAdvanceClicked = true;
+  }
+  return waitForApplicationForm();
 }
 
 async function waitForFieldChange(previous: string, timeoutMs = 4000): Promise<void> {
@@ -222,6 +288,8 @@ export async function startAutomation(options: { manual?: boolean } = {}): Promi
     paused = false;
     completed = false;
     suppressAutoStart = false;
+    pendingManualStart = true;
+    setStatus({ paused: false, lastError: '', currentAction: 'Starting automation...' });
     await authorizeOrigin(location.origin);
   }
   await runAutomationLoop({ manual: Boolean(options.manual) });
@@ -235,7 +303,8 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
     return;
   }
   running = true;
-  const generation = sessionGeneration;
+  try {
+    const generation = sessionGeneration;
   const prefs = await getAutomationPrefs();
   if (!options.manual && !prefs.automaticApplication) {
     setStatus({ state: 'IDLE', currentAction: 'Automatic application is disabled' });
@@ -268,7 +337,7 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
 
   const blocked = detectCaptchaOrMfa(document);
   if (blocked) {
-    setStatus({ state: 'PAUSED', currentAction: blocked, lastError: blocked, paused: true });
+    setPausedStatus({ currentAction: blocked, lastError: blocked });
     await recordHistory('PAUSED', '', blocked);
     running = false;
     return;
@@ -279,15 +348,33 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
     return;
   }
 
+  const workflow = detectWorkflowStage(document, location.href);
+  if (isResumeHoldStage(workflow.workflowStage)) {
+    setStatus({
+      state: workflow.workflowStage as AutomationState,
+      currentAction: workflow.reason,
+    });
+    running = false;
+    return;
+  }
+  if (workflow.workflowStage === 'RESUME_UPLOAD_SUCCEEDED') {
+    const advanced = await advanceAfterSuccessfulResumeUpload();
+    if (!advanced) {
+      running = false;
+      return;
+    }
+  }
+
   const form = detectApplicationForm(document, location.href);
   if (!form.detected) {
     setStatus({
-      state: form.stage === 'cv_upload' ? 'IDLE' : 'IDLE',
+      state: 'IDLE',
       currentAction: form.reason,
     });
     running = false;
     return;
   }
+  setStatus({ state: 'APPLICATION_FORM_READY', currentAction: 'Application form is ready' });
 
   const duplicate = await backendJson<{ duplicate: unknown }>('/v1/history/duplicate-check', {
     method: 'POST',
@@ -295,7 +382,7 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
     body: JSON.stringify({ job_url: location.href, company_name: extractJobText(document).company, job_title: extractJobText(document).title }),
   }).catch(() => ({ duplicate: null }));
   if (duplicate.duplicate) {
-    setStatus({ state: 'PAUSED', currentAction: 'Possible duplicate application', paused: true });
+    setPausedStatus({ currentAction: 'Possible duplicate application' });
     running = false;
     return;
   }
@@ -313,10 +400,26 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
       running = false;
       return;
     }
+    const currentWorkflow = detectWorkflowStage(document, location.href);
+    if (isResumeHoldStage(currentWorkflow.workflowStage)) {
+      setStatus({
+        state: currentWorkflow.workflowStage as AutomationState,
+        currentAction: currentWorkflow.reason,
+      });
+      running = false;
+      return;
+    }
+    if (currentWorkflow.workflowStage === 'RESUME_UPLOAD_SUCCEEDED') {
+      const advanced = await advanceAfterSuccessfulResumeUpload();
+      if (!advanced) {
+        running = false;
+        return;
+      }
+    }
     const job = extractJobText(document);
     const stage = detectApplicationForm(document, location.href);
     setStatus({
-      state: 'ANALYZING_JOB',
+      state: 'AUTOMATION_ACTIVE',
       company: job.company,
       jobTitle: job.title,
       currentAction: `Analyzing ${stage.stage || 'application form'}`,
@@ -359,6 +462,7 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
         if (
           decision?.validation_status !== 'clear_optional' &&
           hasMeaningfulValue(field.current_value) &&
+          fieldIsSatisfied(document, field) &&
           field.validation_status !== 'invalid'
         ) {
           completedFields += 1;
@@ -375,15 +479,15 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
       setStatus({ completedFields, state: 'VALIDATING_FIELDS', currentAction: 'Validating fields' });
       const errors = collectValidationErrors(document);
       const rescanned = answerableFields();
-      const emptyRequired = rescanned.filter((field) => field.required && !hasMeaningfulValue(field.current_value));
+      const emptyRequired = rescanned.filter(
+        (field) => field.required && (!hasMeaningfulValue(field.current_value) || !fieldIsSatisfied(document, field)),
+      );
       if (errors.length === 0 && unresolvedRequired.length === 0 && emptyRequired.length === 0) {
         navRetries = 0;
         break;
       }
       if (errors.length > 0 && loop >= 2) {
-        setStatus({
-          state: 'PAUSED',
-          paused: true,
+        setPausedStatus({
           currentAction: 'Validation errors remain unresolved',
           lastError: errors.join('; '),
         });
@@ -392,9 +496,7 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
         return;
       }
       if (unresolvedRequired.length > 0 && loop >= 1) {
-        setStatus({
-          state: 'PAUSED',
-          paused: true,
+        setPausedStatus({
           currentAction: 'Required question needs a verified answer',
           lastError: unresolvedRequired.map((item) => item.field_id).join(', '),
         });
@@ -419,6 +521,8 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
     if (submit && !next) {
       setStatus({ state: 'REVIEWING', currentAction: 'Reviewing application' });
       if (!prefs.automaticSubmission) {
+        suppressAutoStart = true;
+        pendingManualStart = false;
         setStatus({ state: 'READY_TO_SUBMIT', currentAction: 'Ready to submit; automatic submission is off' });
         running = false;
         return;
@@ -449,16 +553,23 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
     }
 
     if (next) {
+      const navStage = detectWorkflowStage(document, location.href);
+      if (navStage.workflowStage !== 'APPLICATION_FORM_READY' && navStage.workflowStage !== 'RESUME_UPLOAD_SUCCEEDED') {
+        setStatus({
+          state: navStage.workflowStage === 'UNKNOWN' ? 'PAUSED' : navStage.workflowStage,
+          currentAction: navStage.reason,
+        });
+        running = false;
+        return;
+      }
       const pendingRequired = answerableFields().filter(
-        (field) => field.required && !hasMeaningfulValue(field.current_value),
+        (field) => field.required && (!hasMeaningfulValue(field.current_value) || !fieldIsSatisfied(document, field)),
       );
       const errors = collectValidationErrors(document);
       if (pendingRequired.length > 0 || errors.length > 0) {
         navRetries += 1;
         if (navRetries > MAX_NAV_RETRIES) {
-          setStatus({
-            state: 'PAUSED',
-            paused: true,
+          setPausedStatus({
             currentAction: 'Stopped navigation until required fields are valid',
             lastError: [...pendingRequired.map((field) => field.question_text), ...errors].join(', '),
           });
@@ -485,18 +596,67 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
       continue;
     }
 
-    setStatus({ state: 'PAUSED', paused: true, currentAction: 'No next or submit control found' });
+    setPausedStatus({ currentAction: 'No next or submit control found' });
     running = false;
     return;
   }
 
   setStatus({ state: 'FAILED', currentAction: 'Exceeded page or loop limits', lastError: 'Loop detection' });
   await recordHistory('FAILED', '', 'Loop detection');
-  running = false;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'Unexpected automation error.';
+    setStatus({
+      state: 'FAILED',
+      currentAction: 'Automation error',
+      lastError: detail,
+    });
+  } finally {
+    running = false;
+  }
 }
 
 async function maybeAutoStart(): Promise<void> {
   if (running || stopped || completed || paused || suppressAutoStart || isAutomationBusy()) {
+    return;
+  }
+  if (detectLoginWall(document)) {
+    setStatus({ state: 'WAITING_FOR_LOGIN', currentAction: 'Waiting for manual login' });
+    return;
+  }
+  if (detectCaptchaOrMfa(document)) {
+    await runAutomationLoop(pendingManualStart ? { manual: true } : {});
+    return;
+  }
+  const workflow = detectWorkflowStage(document, location.href);
+  if (isResumeHoldStage(workflow.workflowStage)) {
+    setStatus({ state: workflow.workflowStage as AutomationState, currentAction: workflow.reason });
+    return;
+  }
+  if (workflow.workflowStage === 'RESUME_UPLOAD_SUCCEEDED') {
+    if (pendingManualStart) {
+      await runAutomationLoop({ manual: true });
+      return;
+    }
+    const prefs = await getAutomationPrefs().catch(() => null);
+    if (!prefs?.automaticApplication) {
+      setStatus({
+        state: 'RESUME_UPLOAD_SUCCEEDED',
+        currentAction: 'Resume uploaded successfully. Start / Resume Application to continue.',
+      });
+      return;
+    }
+    if (!(await isOriginAuthorized(location.origin))) {
+      setStatus({
+        state: 'IDLE',
+        currentAction: 'Authorize this application with Start / Resume Application',
+      });
+      return;
+    }
+    await runAutomationLoop();
+    return;
+  }
+  if (pendingManualStart) {
+    await runAutomationLoop({ manual: true });
     return;
   }
   const prefs = await getAutomationPrefs().catch(() => null);
@@ -508,10 +668,6 @@ async function maybeAutoStart(): Promise<void> {
       state: 'IDLE',
       currentAction: 'Authorize this application with Start / Resume Application',
     });
-    return;
-  }
-  if (detectLoginWall(document)) {
-    setStatus({ state: 'WAITING_FOR_LOGIN', currentAction: 'Waiting for manual login' });
     return;
   }
   if (detectCaptchaOrMfa(document)) {
@@ -529,12 +685,17 @@ async function maybeAutoStart(): Promise<void> {
 export function watchApplicationForm(): void {
   installUserControlGuards(document);
   const schedule = () => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
     if (watchTimer !== undefined) {
       window.clearTimeout(watchTimer);
     }
     watchTimer = window.setTimeout(() => {
       watchTimer = undefined;
-      void maybeAutoStart();
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        void maybeAutoStart();
+      }
     }, WATCH_DEBOUNCE_MS);
   };
 

@@ -391,8 +391,51 @@ function populateProfileForm(profile: UserProfile): void {
     sponsorshipRequired: profile.sponsorshipRequired,
   };
 
+  const workAuthEl = document.getElementById('workAuthorized') as HTMLSelectElement | null;
+  if (workAuthEl && profile.workAuthorized) {
+    workAuthEl.value = profile.workAuthorized;
+  }
+  const sponsorEl = document.getElementById('sponsorshipRequired') as HTMLSelectElement | null;
+  if (sponsorEl && profile.sponsorshipRequired) {
+    sponsorEl.value = profile.sponsorshipRequired;
+  }
+
   renderEducationList();
   renderEmploymentList();
+}
+
+function setControlValue(id: string, value: unknown): void {
+  if (typeof value !== 'string') {
+    return;
+  }
+  const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+  if (el) {
+    el.value = value;
+  }
+}
+
+function populateBackendProfileFields(raw: Record<string, unknown>): void {
+  const personal = (raw.personal as Record<string, unknown> | undefined) ?? {};
+  const preferences = (raw.preferences as Record<string, unknown> | undefined) ?? {};
+  const demographics = (raw.demographics as Record<string, unknown> | undefined) ?? {};
+  const application = (raw.application as Record<string, unknown> | undefined) ?? {};
+  const openEnded = (raw.open_ended as Record<string, unknown> | undefined) ?? {};
+
+  setControlValue('phoneCountryCode', personal.phone_country_code);
+  setControlValue('workAuthorized', preferences.work_authorized);
+  setControlValue('sponsorshipRequired', preferences.sponsorship_required);
+  setControlValue('noticePeriod', preferences.notice_period);
+  setControlValue('expectedSalary', preferences.expected_salary);
+  setControlValue('salaryCurrency', preferences.salary_currency);
+  setControlValue('disclosurePreference', demographics.disclosure_preference);
+  setControlValue('careerStatus', application.career_status);
+  setControlValue('previouslyWorked', application.previously_worked_for_employer);
+  setControlValue('formerEmployee', application.former_employee);
+  setControlValue('preferredJobSource', application.preferred_job_source);
+  setControlValue('phoneDeviceType', application.phone_device_type);
+  setControlValue('phoneExtension', application.phone_extension);
+  setControlValue('careerGoals', openEnded.career_goals);
+  setControlValue('motivations', openEnded.motivations);
 }
 
 function readProfileForm(): UserProfile {
@@ -429,13 +472,16 @@ function readProfileForm(): UserProfile {
     responsibilities: item.responsibilities.trim(),
   }));
 
+  const workAuthEl = document.getElementById('workAuthorized') as HTMLSelectElement | null;
+  const sponsorEl = document.getElementById('sponsorshipRequired') as HTMLSelectElement | null;
+
   return {
     personal,
     education,
     employment,
     links,
-    workAuthorized: loadedProfileMeta.workAuthorized,
-    sponsorshipRequired: loadedProfileMeta.sponsorshipRequired,
+    workAuthorized: (workAuthEl?.value ?? loadedProfileMeta.workAuthorized) as UserProfile['workAuthorized'],
+    sponsorshipRequired: (sponsorEl?.value ?? loadedProfileMeta.sponsorshipRequired) as UserProfile['sponsorshipRequired'],
   };
 }
 
@@ -776,6 +822,12 @@ async function initOptionsPage(): Promise<void> {
     renderAnswersList();
     try {
       const backendProfile = await backendJson<Record<string, unknown>>('/v1/profile');
+      populateBackendProfileFields(backendProfile);
+    } catch {
+      // Backend may not be running; local extension profile values remain loaded.
+    }
+    try {
+      const backendProfile = await backendJson<Record<string, unknown>>('/v1/profile');
       const personal = (backendProfile.personal as Record<string, string>) || {};
       const application = (backendProfile.application as Record<string, string>) || {};
       const setValue = (id: string, value: string) => {
@@ -860,8 +912,51 @@ async function initOptionsPage(): Promise<void> {
         const current = await backendJson<Record<string, unknown>>('/v1/profile');
         const personal = {
           ...((current.personal as Record<string, unknown>) || {}),
+          first_name: saved.personal.firstName,
+          middle_name: saved.personal.middleName,
+          last_name: saved.personal.lastName,
+          email: saved.personal.email,
+          phone: saved.personal.phone,
           phone_country_code: phoneCountryCode,
+          address: saved.personal.address,
+          city: saved.personal.city,
+          state: saved.personal.state,
+          country: saved.personal.country,
+          postal_code: saved.personal.postalCode,
         };
+        const links = {
+          ...((current.links as Record<string, unknown>) || {}),
+          linkedin_url: saved.links.linkedinUrl,
+          github_url: saved.links.githubUrl,
+          portfolio_url: saved.links.portfolioUrl,
+        };
+        const existingEducation = Array.isArray(current.education)
+          ? (current.education as Array<Record<string, unknown>>)
+          : [];
+        const education = saved.education.map((entry, idx) => ({
+          ...(existingEducation[idx] || {}),
+          id: entry.id,
+          institution: entry.institution,
+          degree: entry.degree,
+          specialization: entry.specialization,
+          start_date: entry.startYear,
+          graduation_year: entry.graduationYear,
+          cgpa: entry.cgpa,
+        }));
+        const existingEmployment = Array.isArray(current.employment)
+          ? (current.employment as Array<Record<string, unknown>>)
+          : [];
+        const employment = saved.employment.map((entry, idx) => ({
+          ...(existingEmployment[idx] || {}),
+          id: entry.id,
+          company: entry.company,
+          job_title: entry.jobTitle,
+          employment_type: entry.employmentType,
+          start_date: entry.startDate,
+          end_date: entry.endDate,
+          currently_working: entry.currentlyWorking,
+          responsibilities: entry.responsibilities,
+        }));
         const preferences = {
           ...((current.preferences as Record<string, unknown>) || {}),
           work_authorized: workAuthorized,
@@ -891,7 +986,17 @@ async function initOptionsPage(): Promise<void> {
         await backendJson('/v1/profile', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...current, personal, preferences, demographics, open_ended: openEnded, application }),
+          body: JSON.stringify({
+            ...current,
+            personal,
+            links,
+            education,
+            employment,
+            preferences,
+            demographics,
+            open_ended: openEnded,
+            application,
+          }),
         });
         setStatus('save-status', 'Profile saved locally and synced to the backend.', 'success');
       } catch {

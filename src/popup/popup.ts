@@ -4,13 +4,61 @@ import {
   getAutomationPrefs,
   saveAutomationPrefs,
 } from '../shared/backend';
-import type { ExtensionMessage, ExtensionMessageResponse } from '../shared/types';
+import type {
+  ExtensionMessage,
+  ExtensionMessageResponse,
+  TabDiagnosticInfo,
+} from '../shared/types';
 
 function setText(id: string, value: string): void {
   const el = document.getElementById(id);
   if (el) {
     el.textContent = value;
   }
+}
+
+function setMessagingStatus(
+  message: string,
+  tone: 'info' | 'success' | 'error' = 'info',
+): void {
+  const el = document.getElementById('messaging-status');
+  if (!el) {
+    return;
+  }
+  const trimmed = message.trim();
+  if (!trimmed) {
+    el.textContent = '';
+    el.hidden = true;
+    el.className = 'messaging-status';
+    return;
+  }
+  el.textContent = trimmed;
+  el.hidden = false;
+  el.className = `messaging-status messaging-status--${tone}`;
+}
+
+function renderTabConnection(connection?: TabDiagnosticInfo): void {
+  const el = document.getElementById('tab-connection');
+  if (!el) {
+    return;
+  }
+  if (!connection) {
+    el.textContent = 'Unknown';
+    el.removeAttribute('title');
+    return;
+  }
+  if (connection.connected) {
+    const tabPart = connection.tabId !== undefined ? `tab ${connection.tabId}` : 'active';
+    const verPart = connection.version ? `v${connection.version}` : 'connected';
+    el.textContent = `Connected (${tabPart} · ${verPart})`;
+    el.title = [connection.url, connection.loadedAt ? `Loaded ${connection.loadedAt}` : '']
+      .filter(Boolean)
+      .join(' | ');
+    return;
+  }
+  el.textContent =
+    connection.tabId !== undefined ? `Disconnected (tab ${connection.tabId})` : 'Disconnected';
+  el.title = connection.error || connection.url || 'Content script is not connected.';
 }
 
 function renderAutomation(status: AutomationStatus): void {
@@ -51,19 +99,57 @@ async function refreshBackend(): Promise<void> {
   setText('model-status', 'Unavailable');
 }
 
+async function refreshTabConnection(): Promise<void> {
+  try {
+    const response = (await chrome.runtime.sendMessage({
+      type: 'CHECK_TAB_CONNECTION',
+    } satisfies ExtensionMessage)) as ExtensionMessageResponse | undefined;
+    if (response?.ok && 'connection' in response) {
+      renderTabConnection(response.connection);
+      if (!response.connection.connected && response.connection.error) {
+        setMessagingStatus(response.connection.error, 'error');
+      }
+      return;
+    }
+    const err =
+      response && !response.ok && 'error' in response
+        ? response.error
+        : 'Tab connection check failed.';
+    renderTabConnection({ connected: false, error: err });
+    setMessagingStatus(err, 'error');
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'Unable to check active tab connection.';
+    renderTabConnection({ connected: false, error: detail });
+    setMessagingStatus(detail, 'error');
+  }
+}
+
 async function refreshAutomation(): Promise<void> {
   try {
     const response = (await chrome.runtime.sendMessage({
       type: 'GET_AUTOMATION_STATUS',
-    } satisfies ExtensionMessage)) as ExtensionMessageResponse;
-    if (response.ok && 'automation' in response) {
+    } satisfies ExtensionMessage)) as ExtensionMessageResponse | undefined;
+    if (response && 'connection' in response && response.connection) {
+      renderTabConnection(response.connection);
+    }
+    if (response?.ok && 'automation' in response) {
       renderAutomation(response.automation as AutomationStatus);
       return;
     }
-  } catch {
-    // Content script may be unavailable.
+    const err =
+      response && !response.ok && 'error' in response
+        ? response.error
+        : 'Unable to read automation status from the active tab.';
+    renderAutomation({ ...DEFAULT_AUTOMATION_STATUS, lastError: err, currentAction: 'Tab unreachable' });
+    setMessagingStatus(err, 'error');
+    return;
+  } catch (error) {
+    const detail =
+      error instanceof Error ? error.message : 'Extension background worker did not respond.';
+    renderTabConnection({ connected: false, error: detail });
+    renderAutomation({ ...DEFAULT_AUTOMATION_STATUS, lastError: detail, currentAction: 'Messaging error' });
+    setMessagingStatus(detail, 'error');
   }
-  renderAutomation(DEFAULT_AUTOMATION_STATUS);
 }
 
 async function refreshHistory(): Promise<void> {
@@ -99,12 +185,76 @@ async function refreshHistory(): Promise<void> {
 
 async function sendTabCommand(
   type: 'PAUSE_AUTOMATION' | 'STOP_AUTOMATION' | 'START_AUTOMATION' | 'RESUME_AUTOMATION',
-): Promise<void> {
-  await chrome.runtime.sendMessage({ type } satisfies ExtensionMessage);
-  await refreshAutomation();
+): Promise<boolean> {
+  try {
+    const response = (await chrome.runtime.sendMessage({ type } satisfies ExtensionMessage)) as
+      | ExtensionMessageResponse
+      | undefined;
+
+    if (!response) {
+      const detail = `No response from background service worker for ${type}.`;
+      setMessagingStatus(detail, 'error');
+      return false;
+    }
+
+    if ('connection' in response && response.connection) {
+      renderTabConnection(response.connection);
+    }
+
+    if (!response.ok) {
+      const detail = 'error' in response ? response.error : `Command ${type} failed.`;
+      setMessagingStatus(detail, 'error');
+      renderAutomation({ ...DEFAULT_AUTOMATION_STATUS, lastError: detail, currentAction: 'Command failed' });
+      return false;
+    }
+
+    if ('automation' in response) {
+      renderAutomation(response.automation as AutomationStatus);
+    }
+    if ('ack' in response && response.ack) {
+      setMessagingStatus(response.ack.message, 'success');
+    } else {
+      setMessagingStatus(`${type} acknowledged.`, 'success');
+    }
+    await refreshAutomation();
+    return true;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : `Failed to send ${type}.`;
+    renderTabConnection({ connected: false, error: detail });
+    setMessagingStatus(detail, 'error');
+    return false;
+  }
 }
 
 async function initPopup(): Promise<void> {
+  document.getElementById('start-btn')?.addEventListener('click', () => {
+    void (async () => {
+      const started = await sendTabCommand('START_AUTOMATION');
+      if (!started) {
+        return;
+      }
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        await refreshAutomation();
+      }
+    })();
+  });
+  document.getElementById('pause-btn')?.addEventListener('click', () => {
+    void sendTabCommand('PAUSE_AUTOMATION');
+  });
+  document.getElementById('stop-btn')?.addEventListener('click', () => {
+    void sendTabCommand('STOP_AUTOMATION');
+  });
+  document.getElementById('settings-btn')?.addEventListener('click', () => {
+    void chrome.runtime.openOptionsPage();
+  });
+
+  chrome.runtime.onMessage.addListener((message: ExtensionMessage) => {
+    if (message.type === 'AUTOMATION_STATUS' && message.status) {
+      renderAutomation(message.status as AutomationStatus);
+    }
+  });
+
   const prefs = await getAutomationPrefs();
   const autoApp = document.getElementById('auto-app') as HTMLInputElement | null;
   const autoSubmit = document.getElementById('auto-submit') as HTMLInputElement | null;
@@ -127,26 +277,12 @@ async function initPopup(): Promise<void> {
     });
   }
 
-  document.getElementById('start-btn')?.addEventListener('click', () => {
-    void (async () => {
-      await sendTabCommand('START_AUTOMATION');
-      for (let attempt = 0; attempt < 8; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
-        await refreshAutomation();
-      }
-    })();
-  });
-  document.getElementById('pause-btn')?.addEventListener('click', () => {
-    void sendTabCommand('PAUSE_AUTOMATION');
-  });
-  document.getElementById('stop-btn')?.addEventListener('click', () => {
-    void sendTabCommand('STOP_AUTOMATION');
-  });
-  document.getElementById('settings-btn')?.addEventListener('click', () => {
-    void chrome.runtime.openOptionsPage();
-  });
-
-  await Promise.all([refreshBackend(), refreshAutomation(), refreshHistory()]);
+  await Promise.all([
+    refreshBackend(),
+    refreshTabConnection(),
+    refreshAutomation(),
+    refreshHistory(),
+  ]);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

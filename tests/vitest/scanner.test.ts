@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { scanDocument } from '../../src/scanner/formScanner';
+import { findFieldElement } from '../../src/automation/filler';
+import { interactWithControl } from '../../src/automation/controlDispatcher';
 
 describe('form scanner', () => {
   it('captures aria labels on unknown layouts', () => {
@@ -24,5 +26,62 @@ describe('form scanner', () => {
     `;
     const fields = scanDocument(document);
     expect(fields.map((field) => field.field_id)).toEqual(['first_name']);
+  });
+
+  it('scans radio groups by the question text and selected label', () => {
+    document.body.innerHTML = `
+      <fieldset>
+        <legend>Have you previously worked for this company?</legend>
+        <label><input type="radio" name="prev_employed" value="Yes" /> Yes</label>
+        <label><input type="radio" name="prev_employed" value="No" checked /> No</label>
+      </fieldset>
+    `;
+    const fields = scanDocument(document);
+    expect(fields).toHaveLength(1);
+    expect(fields[0]?.question_text).toMatch(/previously worked/i);
+    expect(fields[0]?.field_type).toBe('radio');
+    expect(fields[0]?.current_value).toBe('No');
+  });
+
+  it('classifies a searchable source input as a dropdown', () => {
+    document.body.innerHTML = `
+      <label for="source_search">How Did You Hear About Us?</label>
+      <input id="source_search" role="combobox" aria-autocomplete="list" aria-controls="search-list" />
+      <div id="search-list" role="listbox">
+        <div role="option">Company Careers Site</div>
+      </div>
+    `;
+    const fields = scanDocument(document);
+    expect(fields[0]?.field_type).toBe('dropdown');
+  });
+
+  it('escapes CSS-special characters in element IDs for selector lookup', () => {
+    document.body.innerHTML = `
+      <label for="personalInfo.firstName">First Name</label>
+      <input id="personalInfo.firstName" />
+    `;
+    const fields = scanDocument(document);
+    expect(fields).toHaveLength(1);
+    const el = findFieldElement(document, fields[0]!);
+    expect(el?.id).toBe('personalInfo.firstName');
+  });
+
+  it('resolves unnamed radio groups wrapped in per-option divs', async () => {
+    document.body.innerHTML = `
+      <div class="question-block">
+        <h4>Will you require sponsorship?</h4>
+        <div><label><input type="radio" value="Yes" /> Yes</label></div>
+        <div><label><input type="radio" value="No" /> No</label></div>
+      </div>
+    `;
+    const fields = scanDocument(document);
+    expect(fields).toHaveLength(1);
+    expect(fields[0]?.available_options).toEqual(['Yes', 'No']);
+    const el = findFieldElement(document, fields[0]!);
+    expect(el).not.toBeNull();
+    const ok = await interactWithControl(document, el!, 'No');
+    expect(ok).toBe(true);
+    const radios = document.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    expect(radios[1]?.checked).toBe(true);
   });
 });

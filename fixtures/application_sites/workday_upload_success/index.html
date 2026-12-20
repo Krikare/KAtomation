@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Proofpoint-style Resume Upload</title>
+    <style>
+      body { font-family: sans-serif; max-width: 760px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input, select, textarea { width: 100%; padding: 8px; margin-top: 4px; }
+      .page { display: none; }
+      .page.active { display: block; }
+      button:disabled { opacity: 0.5; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Proofpoint</p>
+    <h1 data-job-title>Software Engineer</h1>
+    <article data-job-description>
+      Proofpoint Workday application fixture. Resume upload stays on this page until Next.
+      Job reference: WD-PROOF-1
+    </article>
+
+    <section class="page active" data-step="upload" data-automation-id="applyFlow">
+      <h2>Autofill with Resume</h2>
+      <p>Upload Resume to continue. The employer portal keeps this page open after a successful upload.</p>
+      <label for="resume">Upload Resume</label>
+      <input id="resume" name="resume" type="file" accept=".pdf,.docx" />
+      <p id="uploaded-file" class="uploaded-file" hidden></p>
+      <p id="upload-success" hidden>Successfully Uploaded!</p>
+      <button type="button" id="apply-manually" data-automation-id="applyManually">Apply Manually</button>
+      <button type="button" id="skip-upload">Skip</button>
+      <button type="button" id="next-upload" disabled>Next</button>
+    </section>
+
+    <section class="page" data-step="processing">
+      <h2>Processing resume</h2>
+      <p>Processing resume. Please wait.</p>
+    </section>
+
+    <section class="page" data-step="info" data-automation-id="contactInformationPage">
+      <h2>My Information</h2>
+      <label for="first_name">First name *</label>
+      <input id="first_name" name="first_name" required />
+      <label for="last_name">Last name *</label>
+      <input id="last_name" name="last_name" required />
+      <label for="email">Email *</label>
+      <input id="email" name="email" type="email" required />
+      <label for="phone">Phone number *</label>
+      <input id="phone" name="phone" type="tel" required />
+      <label for="city">City *</label>
+      <input id="city" name="city" required />
+      <button type="button" id="next-info">Next</button>
+    </section>
+
+    <section class="page" data-step="review">
+      <h2>Review</h2>
+      <button type="button" id="submit">Submit Application</button>
+    </section>
+
+    <section id="confirm" hidden>
+      <h2>Thank you for applying</h2>
+      <p>Your application has been submitted. Confirmation number WD-PROOF-OK</p>
+    </section>
+
+    <script>
+      const pages = [...document.querySelectorAll('.page')];
+      const clicks = { next: 0, skip: 0, applyManually: 0 };
+      window.__katomationUploadClicks = clicks;
+      function show(step) {
+        pages.forEach((page) => page.classList.toggle('active', page.dataset.step === step));
+      }
+      document.getElementById('resume').addEventListener('change', () => {
+        const input = document.getElementById('resume');
+        if (!input.files?.length) return;
+        document.getElementById('uploaded-file').hidden = false;
+        document.getElementById('uploaded-file').textContent = input.files[0].name;
+        document.getElementById('upload-success').hidden = false;
+        document.getElementById('next-upload').disabled = false;
+      });
+      document.getElementById('skip-upload').onclick = () => {
+        clicks.skip += 1;
+      };
+      document.getElementById('apply-manually').onclick = () => {
+        clicks.applyManually += 1;
+      };
+      document.getElementById('next-upload').onclick = () => {
+        if (document.getElementById('next-upload').disabled) return;
+        clicks.next += 1;
+        show('processing');
+        setTimeout(() => show('info'), 400);
+      };
+      document.getElementById('next-info').onclick = () => {
+        const required = ['first_name', 'last_name', 'email', 'phone', 'city'];
+        if (required.some((id) => !document.getElementById(id).value.trim())) return;
+        show('review');
+      };
+      document.getElementById('submit').onclick = () => {
+        document.querySelectorAll('.page').forEach((page) => page.classList.remove('active'));
+        document.getElementById('confirm').hidden = false;
+      };
+    </script>
+  </body>
+</html>

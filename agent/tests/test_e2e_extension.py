@@ -205,7 +205,22 @@ def test_workday_my_information_after_portal_cv_upload(tmp_path: Path) -> None:
             context = _launch_extension(p, tmp_path)
             page = context.new_page()
             page.goto("http://127.0.0.1:8766/workday_my_information/index.html")
-            page.wait_for_timeout(800)
+            page.wait_for_timeout(1800)
+            upload_state = page.evaluate(
+                """() => ({
+                  heading: document.querySelector('[data-step="upload"]')?.classList.contains('active'),
+                  info: document.querySelector('[data-step="info"]')?.classList.contains('active'),
+                  files: document.getElementById('resume')?.files?.length || 0,
+                  clicks: window.__katomationUploadClicks || {},
+                  first: document.getElementById('first_name')?.value || '',
+                })"""
+            )
+            assert upload_state["heading"] is True
+            assert upload_state["info"] is False
+            assert upload_state["files"] == 0
+            assert upload_state["clicks"].get("next", 0) == 0
+            assert upload_state["clicks"].get("skip", 0) == 0
+            assert upload_state["clicks"].get("applyManually", 0) == 0
             # The user uploads the CV to the employer portal. KAtomation does not capture it.
             page.set_input_files("#resume", str(RESUME))
             try:
@@ -463,5 +478,217 @@ def test_extension_pauses_on_captcha(tmp_path: Path) -> None:
             assert applications, "CAPTCHA pause was not recorded"
             assert applications[0]["status"] == "PAUSED"
             assert "CAPTCHA" in (applications[0].get("errors") or "")
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_manual_start_cannot_skip_resume_upload(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={**PROFILE, "automation": {"automatic_application": False, "automatic_submission": False}},
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_my_information/index.html")
+            sw = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+            ext_id = sw.url.split("/")[2]
+            popup = context.new_page()
+            popup.goto(f"chrome-extension://{ext_id}/popup/popup.html")
+            page.bring_to_front()
+            start = popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            assert start["ok"] is True
+            page.wait_for_timeout(1500)
+            status = popup.evaluate("async () => chrome.runtime.sendMessage({type:'GET_AUTOMATION_STATUS'})")
+            upload_state = page.evaluate(
+                """() => ({
+                  heading: document.querySelector('[data-step="upload"]')?.classList.contains('active'),
+                  files: document.getElementById('resume')?.files?.length || 0,
+                  clicks: window.__katomationUploadClicks || {},
+                })"""
+            )
+            context.close()
+            assert upload_state["heading"] is True
+            assert upload_state["files"] == 0
+            assert upload_state["clicks"].get("next", 0) == 0
+            assert status["automation"]["state"] == "WAITING_FOR_RESUME_UPLOAD"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_workday_clicks_next_after_successful_resume_upload(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_upload_success/index.html")
+            page.wait_for_timeout(1800)
+            before = page.evaluate(
+                """() => ({
+                  uploadActive: document.querySelector('[data-step="upload"]')?.classList.contains('active'),
+                  infoActive: document.querySelector('[data-step="info"]')?.classList.contains('active'),
+                  files: document.getElementById('resume')?.files?.length || 0,
+                  nextDisabled: document.getElementById('next-upload')?.disabled,
+                  successHidden: document.getElementById('upload-success')?.hidden,
+                  clicks: window.__katomationUploadClicks || {},
+                })"""
+            )
+            assert before["uploadActive"] is True
+            assert before["infoActive"] is False
+            assert before["files"] == 0
+            assert before["nextDisabled"] is True
+            assert before["successHidden"] is True
+            assert before["clicks"].get("next", 0) == 0
+            assert before["clicks"].get("skip", 0) == 0
+            assert before["clicks"].get("applyManually", 0) == 0
+
+            page.set_input_files("#resume", str(RESUME))
+            page.wait_for_function(
+                """() => document.getElementById('upload-success')?.hidden === false
+                  && document.getElementById('next-upload')?.disabled === false
+                  && document.querySelector('[data-step="upload"]')?.classList.contains('active')""",
+                timeout=5000,
+            )
+            after_upload = page.evaluate(
+                """() => ({
+                  uploadActive: document.querySelector('[data-step="upload"]')?.classList.contains('active'),
+                  success: document.getElementById('upload-success')?.textContent || '',
+                  filename: document.getElementById('uploaded-file')?.textContent || '',
+                  nextDisabled: document.getElementById('next-upload')?.disabled,
+                })"""
+            )
+            assert after_upload["uploadActive"] is True
+            assert "Successfully Uploaded!" in after_upload["success"]
+            assert after_upload["filename"]
+            assert after_upload["nextDisabled"] is False
+
+            page.wait_for_function(
+                """() => Boolean(
+                  document.getElementById('first_name')?.value
+                  && document.getElementById('phone')?.value
+                  && document.getElementById('city')?.value
+                )""",
+                timeout=15000,
+            )
+            completed = page.evaluate(
+                """() => ({
+                  first: document.getElementById('first_name')?.value || '',
+                  last: document.getElementById('last_name')?.value || '',
+                  email: document.getElementById('email')?.value || '',
+                  phone: document.getElementById('phone')?.value || '',
+                  city: document.getElementById('city')?.value || '',
+                  clicks: window.__katomationUploadClicks || {},
+                  infoActive: document.querySelector('[data-step="info"]')?.classList.contains('active'),
+                })"""
+            )
+            context.close()
+            assert completed["clicks"].get("next", 0) == 1
+            assert completed["clicks"].get("skip", 0) == 0
+            assert completed["first"] == "Ada"
+            assert completed["last"] == "Lovelace"
+            assert completed["email"] == "ada.lovelace@example.com"
+            assert completed["phone"]
+            assert completed["city"] == "London"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_dropdown_radio_and_multipage_navigation(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={
+                **PROFILE,
+                "application": {
+                    "career_status": "fresher",
+                    "previously_worked_for_employer": "no",
+                    "former_employee": "no",
+                    "preferred_job_source": "Company Careers Site",
+                    "phone_device_type": "Mobile",
+                },
+            },
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_controls/index.html")
+            page.wait_for_function(
+                """() => document.getElementById('first_name')?.value === 'Ada'
+                  && document.getElementById('phone_device')?.value === 'Mobile'
+                  && document.getElementById('source_search')?.dataset.selected === 'Company Careers Site'
+                  && document.getElementById('source_hier')?.textContent === 'Careers Website'
+                  && document.querySelector('input[name="prev_employed"][value="No"]')?.checked === true""",
+                timeout=20000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  first: document.getElementById('first_name')?.value || '',
+                  device: document.getElementById('phone_device')?.value || '',
+                  searchValue: document.getElementById('source_search')?.value || '',
+                  searchSelected: document.getElementById('source_search')?.dataset.selected || '',
+                  hierarchical: document.getElementById('source_hier')?.textContent || '',
+                  previousNo: document.querySelector('input[name="prev_employed"][value="No"]')?.checked || false,
+                  previousYes: document.querySelector('input[name="prev_employed"][value="Yes"]')?.checked || false,
+                  page: [...document.querySelectorAll('.page.active')].map((el) => el.dataset.step),
+                })"""
+            )
+            try:
+                applications = _wait_for_submission(page, headers)
+            except Exception:
+                body = page.inner_text("body")
+                context.close()
+                raise AssertionError(f"Multipage control workflow failed. Evidence: {evidence}\\n{body}")
+            context.close()
+            assert evidence["first"] == "Ada"
+            assert evidence["device"] == "Mobile"
+            assert evidence["searchSelected"] == "Company Careers Site"
+            assert evidence["searchValue"] == "Company Careers Site"
+            assert evidence["hierarchical"] == "Careers Website"
+            assert evidence["previousNo"] is True
+            assert evidence["previousYes"] is False
+            assert applications and applications[0]["status"] == "SUBMITTED"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_incomplete_required_fields_prevent_navigation(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/incomplete_required/index.html")
+            page.wait_for_timeout(5000)
+            state = page.evaluate(
+                """() => ({
+                  first: document.getElementById('first_name')?.value || '',
+                  compiler: document.getElementById('favorite_compiler')?.value || '',
+                  clicks: document.getElementById('nav-clicks')?.textContent || '0',
+                })"""
+            )
+            context.close()
+            assert state["first"] == "Ada"
+            assert state["compiler"] == ""
+            assert state["clicks"] == "0"
     finally:
         _stop_servers(backend, site)

@@ -192,6 +192,42 @@
       el.textContent = value;
     }
   }
+  function setMessagingStatus(message, tone = "info") {
+    const el = document.getElementById("messaging-status");
+    if (!el) {
+      return;
+    }
+    const trimmed = message.trim();
+    if (!trimmed) {
+      el.textContent = "";
+      el.hidden = true;
+      el.className = "messaging-status";
+      return;
+    }
+    el.textContent = trimmed;
+    el.hidden = false;
+    el.className = `messaging-status messaging-status--${tone}`;
+  }
+  function renderTabConnection(connection) {
+    const el = document.getElementById("tab-connection");
+    if (!el) {
+      return;
+    }
+    if (!connection) {
+      el.textContent = "Unknown";
+      el.removeAttribute("title");
+      return;
+    }
+    if (connection.connected) {
+      const tabPart = connection.tabId !== void 0 ? `tab ${connection.tabId}` : "active";
+      const verPart = connection.version ? `v${connection.version}` : "connected";
+      el.textContent = `Connected (${tabPart} \xB7 ${verPart})`;
+      el.title = [connection.url, connection.loadedAt ? `Loaded ${connection.loadedAt}` : ""].filter(Boolean).join(" | ");
+      return;
+    }
+    el.textContent = connection.tabId !== void 0 ? `Disconnected (tab ${connection.tabId})` : "Disconnected";
+    el.title = connection.error || connection.url || "Content script is not connected.";
+  }
   function renderAutomation(status) {
     setText("employer", status.company || "\u2014");
     setText("job-title", status.jobTitle || "\u2014");
@@ -227,18 +263,49 @@
     setText("backend-status", "Disconnected");
     setText("model-status", "Unavailable");
   }
+  async function refreshTabConnection() {
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: "CHECK_TAB_CONNECTION"
+      });
+      if (response?.ok && "connection" in response) {
+        renderTabConnection(response.connection);
+        if (!response.connection.connected && response.connection.error) {
+          setMessagingStatus(response.connection.error, "error");
+        }
+        return;
+      }
+      const err = response && !response.ok && "error" in response ? response.error : "Tab connection check failed.";
+      renderTabConnection({ connected: false, error: err });
+      setMessagingStatus(err, "error");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unable to check active tab connection.";
+      renderTabConnection({ connected: false, error: detail });
+      setMessagingStatus(detail, "error");
+    }
+  }
   async function refreshAutomation() {
     try {
       const response = await chrome.runtime.sendMessage({
         type: "GET_AUTOMATION_STATUS"
       });
-      if (response.ok && "automation" in response) {
+      if (response && "connection" in response && response.connection) {
+        renderTabConnection(response.connection);
+      }
+      if (response?.ok && "automation" in response) {
         renderAutomation(response.automation);
         return;
       }
-    } catch {
+      const err = response && !response.ok && "error" in response ? response.error : "Unable to read automation status from the active tab.";
+      renderAutomation({ ...DEFAULT_AUTOMATION_STATUS, lastError: err, currentAction: "Tab unreachable" });
+      setMessagingStatus(err, "error");
+      return;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Extension background worker did not respond.";
+      renderTabConnection({ connected: false, error: detail });
+      renderAutomation({ ...DEFAULT_AUTOMATION_STATUS, lastError: detail, currentAction: "Messaging error" });
+      setMessagingStatus(detail, "error");
     }
-    renderAutomation(DEFAULT_AUTOMATION_STATUS);
   }
   async function refreshHistory() {
     const list = document.getElementById("history-list");
@@ -270,10 +337,66 @@
     list.textContent = "History unavailable until the backend is running.";
   }
   async function sendTabCommand(type) {
-    await chrome.runtime.sendMessage({ type });
-    await refreshAutomation();
+    try {
+      const response = await chrome.runtime.sendMessage({ type });
+      if (!response) {
+        const detail = `No response from background service worker for ${type}.`;
+        setMessagingStatus(detail, "error");
+        return false;
+      }
+      if ("connection" in response && response.connection) {
+        renderTabConnection(response.connection);
+      }
+      if (!response.ok) {
+        const detail = "error" in response ? response.error : `Command ${type} failed.`;
+        setMessagingStatus(detail, "error");
+        renderAutomation({ ...DEFAULT_AUTOMATION_STATUS, lastError: detail, currentAction: "Command failed" });
+        return false;
+      }
+      if ("automation" in response) {
+        renderAutomation(response.automation);
+      }
+      if ("ack" in response && response.ack) {
+        setMessagingStatus(response.ack.message, "success");
+      } else {
+        setMessagingStatus(`${type} acknowledged.`, "success");
+      }
+      await refreshAutomation();
+      return true;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : `Failed to send ${type}.`;
+      renderTabConnection({ connected: false, error: detail });
+      setMessagingStatus(detail, "error");
+      return false;
+    }
   }
   async function initPopup() {
+    document.getElementById("start-btn")?.addEventListener("click", () => {
+      void (async () => {
+        const started = await sendTabCommand("START_AUTOMATION");
+        if (!started) {
+          return;
+        }
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          await refreshAutomation();
+        }
+      })();
+    });
+    document.getElementById("pause-btn")?.addEventListener("click", () => {
+      void sendTabCommand("PAUSE_AUTOMATION");
+    });
+    document.getElementById("stop-btn")?.addEventListener("click", () => {
+      void sendTabCommand("STOP_AUTOMATION");
+    });
+    document.getElementById("settings-btn")?.addEventListener("click", () => {
+      void chrome.runtime.openOptionsPage();
+    });
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message.type === "AUTOMATION_STATUS" && message.status) {
+        renderAutomation(message.status);
+      }
+    });
     const prefs = await getAutomationPrefs();
     const autoApp = document.getElementById("auto-app");
     const autoSubmit = document.getElementById("auto-submit");
@@ -295,25 +418,12 @@
         });
       });
     }
-    document.getElementById("start-btn")?.addEventListener("click", () => {
-      void (async () => {
-        await sendTabCommand("START_AUTOMATION");
-        for (let attempt = 0; attempt < 8; attempt += 1) {
-          await new Promise((resolve) => setTimeout(resolve, 350));
-          await refreshAutomation();
-        }
-      })();
-    });
-    document.getElementById("pause-btn")?.addEventListener("click", () => {
-      void sendTabCommand("PAUSE_AUTOMATION");
-    });
-    document.getElementById("stop-btn")?.addEventListener("click", () => {
-      void sendTabCommand("STOP_AUTOMATION");
-    });
-    document.getElementById("settings-btn")?.addEventListener("click", () => {
-      void chrome.runtime.openOptionsPage();
-    });
-    await Promise.all([refreshBackend(), refreshAutomation(), refreshHistory()]);
+    await Promise.all([
+      refreshBackend(),
+      refreshTabConnection(),
+      refreshAutomation(),
+      refreshHistory()
+    ]);
   }
   document.addEventListener("DOMContentLoaded", () => {
     void initPopup();

@@ -1,4 +1,4 @@
-const NEXT_PATTERNS = [/^(next|continue|save and continue|save & continue|review|next step)$/i];
+const NEXT_PATTERNS = [/^(next|continue|save and continue|save & continue|proceed|review|next step)$/i];
 const SUBMIT_PATTERNS = [
   /submit application/i,
   /final submit/i,
@@ -7,7 +7,18 @@ const SUBMIT_PATTERNS = [
   /^apply$/i,
   /send application/i,
 ];
-const BLOCKED_PATTERNS = [/create account/i, /sign up/i, /register/i, /pay/i, /payment/i];
+const BLOCKED_PATTERNS = [
+  /create account/i,
+  /sign up/i,
+  /register/i,
+  /pay/i,
+  /payment/i,
+  /^skip$/i,
+  /apply manually/i,
+  /autofill with resume/i,
+  /upload resume/i,
+  /upload cv/i,
+];
 
 function buttonText(el: Element): string {
   return ((el as HTMLElement).innerText || el.textContent || el.getAttribute('aria-label') || el.getAttribute('value') || '')

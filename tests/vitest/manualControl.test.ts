@@ -109,11 +109,29 @@ describe('manual control and validation', () => {
     document.body.innerHTML = `
       <div role="alert">How Did You Hear About Us? is required.</div>
       <div class="error">Enter a valid format for Phone Number.</div>
+      <div class="error">First Name is required.</div>
       <p class="error" hidden>Please complete all required fields.</p>
     `;
     const errors = collectValidationErrors(document);
     expect(errors.some((item) => /hear about us/i.test(item))).toBe(true);
     expect(errors.some((item) => /valid format for phone number/i.test(item))).toBe(true);
+    expect(errors.some((item) => /first name is required/i.test(item))).toBe(true);
     expect(errors.some((item) => /please complete all required fields/i.test(item))).toBe(false);
+  });
+
+  it('does not treat focusing an untouched empty field as a manual edit once blurred', async () => {
+    document.body.innerHTML = `<input id="first_name" /><input id="other" />`;
+    installUserControlGuards(document);
+    const first = document.getElementById('first_name') as HTMLInputElement;
+    const other = document.getElementById('other') as HTMLInputElement;
+    first.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    other.focus();
+    const filled = await fillField(
+      document,
+      field({ field_id: 'first_name', question_text: 'First name', current_value: '' }),
+      { ...decision('Ada', 'first_name'), field_id: 'first_name' },
+    );
+    expect(filled).toBe(true);
+    expect(first.value).toBe('Ada');
   });
 });

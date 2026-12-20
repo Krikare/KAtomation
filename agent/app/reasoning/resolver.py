@@ -94,16 +94,29 @@ def _employee_records(profile: UserProfile):
     return [item for item in profile.employment if _is_employee_record(item)]
 
 
-def _previously_employed_here(profile: UserProfile, job: JobAnalysis | None) -> str:
+def _previously_employed_here(profile: UserProfile, job: JobAnalysis | None, question: str = "") -> str:
     company = (job.company_name if job else "").strip().lower()
+    question_l = (question or "").lower()
+    asks_employee = bool(re_search_employee(question_l))
+    records = _employee_records(profile) if asks_employee or "intern" not in question_l else list(profile.employment)
+    if "intern" in question_l and "employee" not in question_l and "full-time" not in question_l and "full time" not in question_l:
+        records = [
+            item
+            for item in profile.employment
+            if "intern" in (item.job_title or "").lower() or (item.employment_type or "").lower() in {"internship", "intern"}
+        ]
     if company:
-        for record in _employee_records(profile):
+        for record in records:
             if record.company.strip().lower() == company:
                 return "yes"
     preferred = profile.application.previously_worked_for_employer or profile.application.former_employee
     if preferred in {"yes", "no"}:
         return preferred
     return ""
+
+
+def re_search_employee(question: str) -> bool:
+    return any(token in question for token in ("employee", "full-time", "full time", "directly for", "payroll"))
 
 
 def _currently_employed(profile: UserProfile) -> str:
@@ -184,7 +197,7 @@ def _profile_value(
         else profile.application.phone_extension.strip(),
         "phone_device_type": profile.application.phone_device_type,
         "how_did_you_hear": profile.application.preferred_job_source,
-        "previously_employed_here": _previously_employed_here(profile, job),
+        "previously_employed_here": _previously_employed_here(profile, job, question),
         "address": p.address,
         "address_line_2": p.address_line_2,
         "city": p.city,
@@ -303,8 +316,9 @@ def _approved_match(question: str, profile: UserProfile) -> tuple[str, str] | No
     best_score = 0
     for item in profile.approved_answers:
         score = fuzz.token_set_ratio(question.lower(), item.question.lower())
-        if item.keywords:
-            score = max(score, max(fuzz.partial_ratio(kw.lower(), question.lower()) for kw in item.keywords))
+        keywords = [kw.strip().lower() for kw in item.keywords if len(kw.strip()) >= 3]
+        if keywords:
+            score = max(score, max(fuzz.partial_ratio(kw, question.lower()) for kw in keywords))
         if score > best_score:
             best_score = score
             best = item

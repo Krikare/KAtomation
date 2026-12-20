@@ -1,4 +1,5 @@
 import type { FieldType, ScannedField } from '../shared/automationTypes';
+import { detectControlKind, readControlValue } from '../automation/controlDispatcher';
 
 const SKIP_INPUT_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'password']);
 
@@ -47,7 +48,61 @@ function labelledBy(doc: Document, el: Element): string {
     .join(' ');
 }
 
+function findRadioGroupContainer(doc: Document, el: Element): Element | null {
+  const explicit = el.closest('fieldset, [role="radiogroup"], [data-automation-id*="radio"]');
+  if (explicit) {
+    return explicit;
+  }
+  let current: Element | null = el.parentElement;
+  while (current && current !== doc.body) {
+    if (current.querySelectorAll('input[type="radio"], [role="radio"]').length >= 2) {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return el.closest('section, div');
+}
+
+function radioGroupQuestion(doc: Document, el: Element): string {
+  const group = findRadioGroupContainer(doc, el);
+  if (group) {
+    const labelled = group.getAttribute('aria-labelledby');
+    if (labelled) {
+      const text = labelled
+        .split(/\s+/)
+        .map((id) => textOf(doc.getElementById(id)))
+        .filter(Boolean)
+        .join(' ');
+      if (text) {
+        return text;
+      }
+    }
+    const aria = group.getAttribute('aria-label');
+    if (aria?.trim()) {
+      return aria.trim();
+    }
+    const legend = group.querySelector('legend, [data-automation-id="formLabel"], .question, h2, h3, h4');
+    if (textOf(legend) && !/^(yes|no)$/i.test(textOf(legend))) {
+      return textOf(legend);
+    }
+    const labels = Array.from(group.querySelectorAll('label')).map((label) => textOf(label));
+    const question = labels.find((text) => text && !/^(yes|no)$/i.test(text) && text.length > 3);
+    if (question) {
+      return question;
+    }
+  }
+  const name = el.getAttribute('name') || '';
+  return name.replace(/[_-]+/g, ' ').trim();
+}
+
 export function questionTextFor(doc: Document, el: Element): string {
+  const type = ((el as HTMLInputElement).type || '').toLowerCase();
+  if (type === 'radio' || el.getAttribute('role') === 'radio') {
+    const groupQuestion = radioGroupQuestion(doc, el);
+    if (groupQuestion) {
+      return groupQuestion;
+    }
+  }
   const aria = el.getAttribute('aria-label');
   if (aria?.trim()) {
     return aria.trim();
@@ -64,7 +119,7 @@ export function questionTextFor(doc: Document, el: Element): string {
     }
   }
   const wrapping = el.closest('label');
-  if (wrapping && textOf(wrapping)) {
+  if (wrapping && textOf(wrapping) && type !== 'radio') {
     return textOf(wrapping);
   }
   const placeholder = el.getAttribute('placeholder');
@@ -92,35 +147,27 @@ export function sectionContextFor(el: Element): string {
 }
 
 function fieldTypeOf(el: Element): FieldType {
+  const kind = detectControlKind(el);
+  if (kind === 'select') return 'select';
+  if (kind === 'multiselect') return 'multiselect';
+  if (kind === 'custom-dropdown' || kind === 'searchable-dropdown' || kind === 'hierarchical-dropdown') {
+    return 'dropdown';
+  }
+  if (kind === 'radio') return 'radio';
+  if (kind === 'checkbox') return 'checkbox';
+  if (kind === 'date') return ((el as HTMLInputElement).type || 'date') === 'month' ? 'month' : 'date';
+  if (kind === 'file') return 'file';
   const tag = el.tagName.toLowerCase();
   if (tag === 'textarea') {
     return 'textarea';
   }
-  if (tag === 'select') {
-    return (el as HTMLSelectElement).multiple ? 'multiselect' : 'select';
-  }
   if ((el as HTMLElement).isContentEditable) {
     return 'contenteditable';
-  }
-  const role = (el.getAttribute('role') || '').toLowerCase();
-  if (role === 'combobox' || role === 'listbox') {
-    return 'dropdown';
-  }
-  if (role === 'radio') {
-    return 'radio';
-  }
-  if (role === 'checkbox') {
-    return 'checkbox';
   }
   const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
   if (type === 'email') return 'email';
   if (type === 'tel') return 'tel';
   if (type === 'number') return 'number';
-  if (type === 'date') return 'date';
-  if (type === 'month') return 'month';
-  if (type === 'file') return 'file';
-  if (type === 'radio') return 'radio';
-  if (type === 'checkbox') return 'checkbox';
   if (tag === 'input' || tag === 'textarea') return 'text';
   return 'unknown';
 }
@@ -133,12 +180,15 @@ function optionsFor(doc: Document, el: Element, type: FieldType): string[] {
   }
   if (type === 'radio') {
     const name = el.getAttribute('name');
-    if (!name) {
-      return [];
-    }
-    return Array.from(doc.querySelectorAll(`input[type="radio"][name="${cssEscape(name)}"]`)).map(
-      (radio) => questionTextFor(doc, radio) || (radio as HTMLInputElement).value,
-    );
+    const radios = name
+      ? Array.from(doc.querySelectorAll(`input[type="radio"][name="${cssEscape(name)}"]`))
+      : Array.from(findRadioGroupContainer(doc, el)?.querySelectorAll('input[type="radio"], [role="radio"]') || []);
+    return radios.map((radio) => {
+      const option = (radio.closest('label')?.textContent || radio.getAttribute('aria-label') || (radio as HTMLInputElement).value || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return option;
+    }).filter(Boolean);
   }
   const listId = el.getAttribute('aria-controls') || el.getAttribute('list');
   if (listId) {
@@ -153,11 +203,8 @@ function optionsFor(doc: Document, el: Element, type: FieldType): string[] {
 }
 
 function currentValue(el: Element, type: FieldType): string {
-  if (type === 'checkbox' || type === 'radio') {
-    return (el as HTMLInputElement).checked ? (el as HTMLInputElement).value || 'yes' : '';
-  }
-  if (type === 'select' || type === 'multiselect') {
-    return (el as HTMLSelectElement).value;
+  if (type === 'checkbox' || type === 'radio' || type === 'select' || type === 'multiselect' || type === 'dropdown') {
+    return readControlValue(el);
   }
   if (type === 'contenteditable') {
     return textOf(el);
@@ -213,7 +260,10 @@ export function scanDocument(doc: Document): ScannedField[] {
   for (const root of roots) {
     const candidates = [
       ...queryAll(root, 'input, textarea, select'),
-      ...queryAll(root, '[role="combobox"], [role="listbox"], [contenteditable="true"]'),
+      ...queryAll(
+        root,
+        '[role="combobox"], [role="listbox"], [role="radio"], [contenteditable="true"], button[aria-haspopup], [aria-haspopup="listbox"], [data-uxi-widget-type="selectinput"]',
+      ),
     ];
     for (const el of candidates) {
       if (seen.has(el)) {
@@ -221,19 +271,18 @@ export function scanDocument(doc: Document): ScannedField[] {
       }
       seen.add(el);
       const type = fieldTypeOf(el);
+      const role = (el.getAttribute('role') || '').toLowerCase();
+      if (role === 'listbox' || role === 'option' || role === 'tree') {
+        continue;
+      }
       if (el.tagName.toLowerCase() === 'input' && SKIP_INPUT_TYPES.has(((el as HTMLInputElement).type || '').toLowerCase())) {
         continue;
       }
       const owner = el.ownerDocument || doc;
-      if (type === 'radio') {
-        const name = el.getAttribute('name') || questionTextFor(owner, el);
-        if (fields.some((field) => field.field_type === 'radio' && field.question_text === (el.closest('fieldset,div')?.querySelector('legend,label')?.textContent || name))) {
-          // Keep first radio in a group as the representative field.
-        }
-      }
       const question = questionTextFor(owner, el);
+      const idAttr = el.getAttribute('id');
       const id =
-        el.getAttribute('id') ||
+        idAttr ||
         el.getAttribute('name') ||
         el.getAttribute('data-automation-id') ||
         `field_${fields.length + 1}`;
@@ -251,7 +300,7 @@ export function scanDocument(doc: Document): ScannedField[] {
           el.getAttribute('aria-invalid') === 'true' || Boolean(el.closest('[data-automation-id*="error"], .error, .field-error'))
             ? 'invalid'
             : 'unknown',
-        selector: el.getAttribute('id') ? `#${el.getAttribute('id')}` : '',
+        selector: idAttr ? `#${cssEscape(idAttr)}` : '',
       });
     }
   }
@@ -262,11 +311,12 @@ export function scanDocument(doc: Document): ScannedField[] {
     if (field.field_type !== 'radio') {
       return field.visibility && field.enabled;
     }
-    const key = field.question_text + field.section_context;
-    if (radioNames.has(key)) {
+    const key = `${field.field_id}:${field.question_text}:${field.section_context}`;
+    const groupKey = field.question_text + field.section_context;
+    if (radioNames.has(groupKey) || radioNames.has(key)) {
       return false;
     }
-    radioNames.add(key);
+    radioNames.add(groupKey);
     return field.visibility && field.enabled;
   });
 }

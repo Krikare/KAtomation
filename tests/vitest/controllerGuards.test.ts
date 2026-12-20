@@ -35,8 +35,15 @@ describe('automation session guards', () => {
     const first = controller.startAutomation({ manual: true });
     const second = controller.startAutomation({ manual: true });
     await Promise.allSettled([first, second]);
-    expect(['FAILED', 'PAUSED', 'IDLE', 'SCANNING_FIELDS', 'ANALYZING_JOB']).toContain(
-      controller.getAutomationStatus().state,
-    );
+    expect([
+      'FAILED',
+      'PAUSED',
+      'IDLE',
+      'SCANNING_FIELDS',
+      'ANALYZING_JOB',
+      'APPLICATION_FORM_READY',
+      'AUTOMATION_ACTIVE',
+      'WAITING_FOR_RESUME_UPLOAD',
+    ]).toContain(controller.getAutomationStatus().state);
   });
 });

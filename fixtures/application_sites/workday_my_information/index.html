@@ -21,9 +21,18 @@
 
     <section class="page active" data-step="upload" data-automation-id="applyFlow">
       <h2>Upload your resume</h2>
-      <p>The employer portal parses this file. KAtomation does not read or transfer it.</p>
-      <label for="resume">Upload resume</label>
+      <p>Autofill with Resume. The employer portal parses this file. KAtomation does not read or transfer it.</p>
+      <label for="resume">Upload Resume</label>
       <input id="resume" name="resume" type="file" accept=".pdf,.docx" />
+      <button type="button" id="apply-manually" data-automation-id="applyManually">Apply Manually</button>
+      <button type="button" id="skip-upload">Skip</button>
+      <button type="button" id="next-upload">Next</button>
+      <p id="upload-clicks" hidden>0</p>
+    </section>
+
+    <section class="page" data-step="processing">
+      <h2>Processing resume</h2>
+      <p id="processing-indicator">Processing resume. Please wait.</p>
     </section>
 
     <section class="page" data-step="info" data-automation-id="contactInformationPage">
@@ -72,20 +81,37 @@
 
     <script>
       const pages = [...document.querySelectorAll('.page')];
+      const clicks = { next: 0, skip: 0, applyManually: 0, fileMutations: 0 };
+      window.__katomationUploadClicks = clicks;
       function show(step) {
         pages.forEach((page) => page.classList.toggle('active', page.dataset.step === step));
       }
       function applyPortalParse() {
-        // Simulated Workday resume parse: the portal fills some My Information fields.
         document.getElementById('first_name').value = 'Ada';
         document.getElementById('last_name').value = 'Lovelace';
         document.getElementById('email').value = 'ada.lovelace@example.com';
         show('info');
       }
+      function beginProcessing() {
+        show('processing');
+        setTimeout(applyPortalParse, 500);
+      }
       document.getElementById('resume').addEventListener('change', () => {
         if (document.getElementById('resume').files?.length) {
-          applyPortalParse();
+          beginProcessing();
         }
+      });
+      document.getElementById('resume').addEventListener('click', () => {
+        clicks.fileMutations += 0;
+      });
+      ['next-upload', 'skip-upload', 'apply-manually'].forEach((id) => {
+        document.getElementById(id).onclick = () => {
+          if (id === 'next-upload') clicks.next += 1;
+          if (id === 'skip-upload') clicks.skip += 1;
+          if (id === 'apply-manually') clicks.applyManually += 1;
+          document.getElementById('upload-clicks').textContent = String(clicks.next + clicks.skip + clicks.applyManually);
+          applyPortalParse();
+        };
       });
       document.getElementById('next-info').onclick = () => {
         const required = ['first_name', 'last_name', 'email', 'phone', 'city'];

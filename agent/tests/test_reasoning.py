@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from app.profile.models import EmploymentRecord, PersonalInfo, UserProfile, WorkPreferences
+from app.profile.models import ApprovedAnswer, EmploymentRecord, PersonalInfo, UserProfile, WorkPreferences
 from app.reasoning.experience import merge_intervals, total_months, total_years
-from app.reasoning.options import authorization_option, match_option, sponsorship_option
+from app.reasoning.options import authorization_option, match_option, match_source_option, sponsorship_option
 from app.reasoning.resolver import AnswerResolver, FieldInput
 from app.ml.inference import QuestionClassifier
 from datetime import date
@@ -71,3 +71,52 @@ def test_resolver_preserves_portal_populated_values() -> None:
     assert decision.predicted_answer == "Augusta"
     assert decision.source == "existing_value"
     assert decision.requires_user_input is False
+
+
+def test_source_option_aliases_include_careers_website() -> None:
+    assert match_source_option("Company Careers Site", ["LinkedIn", "Careers Website", "Other"]) == "Careers Website"
+    assert match_source_option("Company Careers Site", ["Corporate Careers Site", "Indeed"]) == "Corporate Careers Site"
+
+
+def test_fresher_previous_employment_resolves_to_no() -> None:
+    profile = UserProfile(
+        personal=PersonalInfo(first_name="Ada", last_name="Lovelace", email="ada@example.com"),
+    )
+    profile.application.career_status = "fresher"
+    profile.application.previously_worked_for_employer = "no"
+    profile.application.former_employee = "no"
+    resolver = AnswerResolver(QuestionClassifier.load())
+    decision = resolver.resolve_field(
+        FieldInput(
+            field_id="prev",
+            question_text="Have you previously worked for this company?",
+            field_type="radio",
+            available_options=["Yes", "No"],
+            required=True,
+        ),
+        profile,
+        job=None,
+    )
+    assert decision.predicted_answer == "No"
+
+
+def test_match_option_respects_yes_no_word_boundaries() -> None:
+    assert match_option("no", ["None", "No, I am not", "Yes"]) == "No, I am not"
+    assert match_option("no", ["North America", "South America"]) is None
+    assert match_option("yes", ["Yesterday", "Yes, I agree"]) == "Yes, I agree"
+
+
+def test_approved_match_ignores_short_keywords() -> None:
+    profile = UserProfile(
+        personal=PersonalInfo(first_name="Ada", last_name="Lovelace", email="ada@example.com"),
+        approved_answers=[
+            ApprovedAnswer(question="Will you require sponsorship?", answer="No", category="sponsorship", keywords=["no"]),
+        ],
+    )
+    resolver = AnswerResolver(QuestionClassifier.load())
+    decision = resolver.resolve_field(
+        FieldInput(field_id="unknown_q", question_text="Do you know Rust?", required=False),
+        profile,
+    )
+    assert decision.source != "approved_answer"
+    assert decision.abstained is True
