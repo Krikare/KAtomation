@@ -109,6 +109,9 @@ def match_rule(question: str, section_context: str = "") -> str | None:
             if question_only in {"location"}:
                 return "current_location"
     for category, pattern in RULES:
-        if pattern.search(question_only) or pattern.search(text) or pattern.search(raw_question):
+        if pattern.search(question_only) or pattern.search(raw_question):
+            return category
+    for category, pattern in RULES:
+        if pattern.search(text):
             return category
     return None

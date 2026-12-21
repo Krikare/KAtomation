@@ -75,9 +75,15 @@ export function installUserControlGuards(doc: Document = document): void {
       return;
     }
     const target = event.target;
-    if (target instanceof Element) {
-      markFieldEdited(target);
+    if (!(target instanceof Element)) {
+      return;
     }
+    const input = target as HTMLInputElement;
+    const value = (input.value || target.textContent || '').trim();
+    if (!value || /^(select|select one|search|0 items selected)$/i.test(value)) {
+      return;
+    }
+    markFieldEdited(target);
   };
   doc.addEventListener('input', onUserEdit, true);
   doc.addEventListener('change', onUserEdit, true);

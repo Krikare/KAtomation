@@ -69,6 +69,20 @@ def test_proofpoint_previous_employment_intent_maps_deterministically() -> None:
     assert result.reason == "deterministic_rule"
 
 
+def test_question_label_wins_over_polluted_first_name_section() -> None:
+    from app.ml.rules import match_rule
+
+    assert match_rule("How Did You Hear About Us?*", "First Name*") == "how_did_you_hear"
+    assert match_rule("Phone Device Type*", "First Name*") == "phone_device_type"
+    assert (
+        match_rule(
+            "Have you previously been employed by Proofpoint?* CURRENT EMPLOYEES: Please apply via your internal Workday account instead.",
+            "First Name*",
+        )
+        == "previously_employed_here"
+    )
+
+
 def test_section_context_name_disambiguation() -> None:
     clf = QuestionClassifier.load()
     edu = clf.predict_one("Name", "Education")

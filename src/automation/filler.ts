@@ -130,7 +130,12 @@ export function fieldIsSatisfied(doc: Document, field: ScannedField, expected = 
 
 export async function fillField(doc: Document, field: ScannedField, decision: AnswerDecision): Promise<boolean> {
   const el = findFieldElement(doc, field);
-  if (el && (isUserEditing(el) || wasManuallyEdited(field.field_id, el))) {
+  const currentValue = el ? readControlValue(el) || field.current_value : field.current_value;
+  const unanswered = !meaningful(currentValue) && !fieldIsSatisfied(doc, field);
+  if (el && wasManuallyEdited(field.field_id, el) && !unanswered) {
+    return meaningful(field.current_value) || fieldIsSatisfied(doc, field);
+  }
+  if (el && isUserEditing(el) && !unanswered) {
     return meaningful(field.current_value) || fieldIsSatisfied(doc, field);
   }
   if (decision.validation_status === 'clear_optional') {

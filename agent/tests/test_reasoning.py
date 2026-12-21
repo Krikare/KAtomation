@@ -73,6 +73,34 @@ def test_resolver_preserves_portal_populated_values() -> None:
     assert decision.requires_user_input is False
 
 
+def test_source_and_device_survive_first_name_section_context() -> None:
+    profile = UserProfile(personal=PersonalInfo(first_name="Ada", last_name="Peddala", email="ada@example.com"))
+    profile.application.preferred_job_source = "Company Careers Site"
+    profile.application.phone_device_type = "Mobile"
+    profile.application.previously_worked_for_employer = "no"
+    resolver = AnswerResolver(QuestionClassifier.load())
+    decisions = resolver.resolve_many(
+        [
+            FieldInput(field_id="source", question_text="How Did You Hear About Us?*", current_value="", field_type="dropdown", section_context="First Name*"),
+            FieldInput(
+                field_id="prev",
+                question_text="Have you previously been employed by Proofpoint?*",
+                current_value="",
+                field_type="radio",
+                available_options=["Yes", "No"],
+                section_context="First Name*",
+            ),
+            FieldInput(field_id="device", question_text="Phone Device Type*", current_value="Select One", field_type="dropdown", section_context="First Name*"),
+        ],
+        profile,
+    )
+    by_id = {item.field_id: item for item in decisions}
+    assert by_id["source"].category == "how_did_you_hear"
+    assert by_id["source"].predicted_answer == "Company Careers Site"
+    assert by_id["prev"].predicted_answer == "No"
+    assert by_id["device"].predicted_answer == "Mobile"
+
+
 def test_incorrect_prefilled_family_name_is_corrected() -> None:
     profile = UserProfile(personal=PersonalInfo(first_name="Ada", last_name="Peddala", email="ada@example.com"))
     resolver = AnswerResolver(QuestionClassifier.load())

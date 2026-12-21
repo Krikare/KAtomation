@@ -11,70 +11,86 @@
       [hidden] { display: none !important; }
       [role="option"], [data-automation-id="promptOption"] { padding: 6px; cursor: pointer; }
       .menu { border: 1px solid #ccc; padding: 8px; margin-top: 4px; }
+      nav span { margin-right: 12px; }
     </style>
   </head>
   <body>
     <p data-company>Proofpoint</p>
     <h1 data-job-title>AI Research Intern</h1>
     <article data-job-description>Proofpoint Workday My Information fixture with live control types.</article>
+    <nav aria-label="Application progress">
+      <span data-automation-id="progressBarActiveStep" aria-current="step">My Information</span>
+      <span>My Experience</span>
+      <span>Application Questions</span>
+      <span>Review</span>
+    </nav>
 
     <section data-automation-id="contactInformationPage">
       <h2>My Information</h2>
       <div data-automation-id="errorHeading" hidden>Errors Found</div>
       <div id="error-summary" hidden></div>
 
-      <div data-automation-id="formField-legalName--firstName">
-        <label data-automation-id="formLabel" for="legalNameSection_firstName">First Name*</label>
-        <input id="legalNameSection_firstName" data-automation-id="legalNameSection_firstName" />
-      </div>
-
-      <div data-automation-id="formField-legalName--lastName">
-        <label data-automation-id="formLabel" for="legalNameSection_lastName">Family Name*</label>
-        <input id="legalNameSection_lastName" data-automation-id="legalNameSection_lastName" value="LOVELACE" />
-        <div id="family-warning" class="warning">Please check the capitalization of Family Name.</div>
-      </div>
-
-      <div data-automation-id="formField-emailAddress--emailAddress">
-        <label data-automation-id="formLabel" for="emailAddress--emailAddress">Email*</label>
-        <input id="emailAddress--emailAddress" data-automation-id="email" type="text" value="not-an-email" />
-      </div>
-
-      <div data-automation-id="formField-source">
-        <label data-automation-id="formLabel">How Did You Hear About Us?*</label>
-        <div data-automation-id="multiselectInputContainer">
-          <input id="source--source" data-uxi-widget-type="selectinput" data-automation-id="source" placeholder="Search" />
+      <fieldset>
+        <div data-automation-id="formField-legalName--firstName">
+          <label data-automation-id="formLabel" for="legalNameSection_firstName">First Name*</label>
+          <input id="legalNameSection_firstName" data-automation-id="legalNameSection_firstName" value="Ada" />
         </div>
-        <div id="source-selected">0 items selected</div>
-        <div id="source-menu" class="menu" role="listbox" hidden>
-          <div role="option" data-category="website"><div data-automation-id="promptOption">Company Website</div></div>
-          <div role="option" data-category="jobboard"><div data-automation-id="promptOption">Job Board</div></div>
-        </div>
-        <div id="source-nested" class="menu" role="listbox" hidden>
-          <div role="option"><div data-automation-id="promptOption">Careers Website</div></div>
-          <div role="option"><div data-automation-id="promptOption">Corporate Website</div></div>
-        </div>
-      </div>
 
-      <div data-automation-id="formField-previousWorker">
-        <label data-automation-id="formLabel">Have you previously been employed by Proofpoint?* CURRENT EMPLOYEES: Please apply via your internal Workday account instead.</label>
-        <div data-automation-id="previousWorker" role="radiogroup">
-          <label><input type="radio" name="previousWorker" value="true" /> Yes</label>
-          <label><input type="radio" name="previousWorker" value="false" /> No</label>
+        <div data-automation-id="formField-legalName--lastName">
+          <label data-automation-id="formLabel" for="legalNameSection_lastName">Family Name*</label>
+          <input id="legalNameSection_lastName" data-automation-id="legalNameSection_lastName" value="PSK" />
+          <div id="family-warning" class="warning">Please check the capitalization of Family Name.</div>
         </div>
-      </div>
 
-      <div data-automation-id="formField-phone-device-type">
-        <label data-automation-id="formLabel">Phone Device Type*</label>
-        <button type="button" data-automation-id="phone-device-type">Select One</button>
-        <div id="device-menu" class="menu" role="listbox" hidden>
-          <div role="option"><div data-automation-id="promptOption">Mobile</div></div>
-          <div role="option"><div data-automation-id="promptOption">Landline</div></div>
+        <div data-automation-id="formField-emailAddress--emailAddress">
+          <label data-automation-id="formLabel" for="emailAddress--emailAddress">Email*</label>
+          <input id="emailAddress--emailAddress" data-automation-id="email" type="text" value="not-an-email" />
         </div>
-      </div>
+
+        <div data-automation-id="formField-source">
+          <label data-automation-id="formLabel">How Did You Hear About Us?*</label>
+          <div data-automation-id="multiselectInputContainer">
+            <input id="source--source" data-uxi-widget-type="selectinput" data-automation-id="source" placeholder="Search" />
+          </div>
+          <div id="source-selected">0 items selected</div>
+          <div id="source-menu" class="menu" role="listbox" hidden>
+            <div role="option" data-category="website"><div data-automation-id="promptOption">Company Website</div></div>
+            <div role="option" data-category="jobboard"><div data-automation-id="promptOption">Job Board</div></div>
+          </div>
+          <div id="source-nested" class="menu" role="listbox" hidden>
+            <div role="option"><div data-automation-id="promptOption">Careers Website</div></div>
+            <div role="option"><div data-automation-id="promptOption">Corporate Website</div></div>
+          </div>
+        </div>
+
+        <div data-automation-id="formField-previousWorker">
+          <label data-automation-id="formLabel">Have you previously been employed by Proofpoint?* CURRENT EMPLOYEES: Please apply via your internal Workday account instead.</label>
+          <div data-automation-id="previousWorker" role="radiogroup">
+            <label><input type="radio" name="previousWorker" value="true" /> Yes</label>
+            <label><input type="radio" name="previousWorker" value="false" /> No</label>
+          </div>
+        </div>
+
+        <div data-automation-id="formField-phone-device-type">
+          <label data-automation-id="formLabel">Phone Device Type*</label>
+          <button type="button" data-automation-id="phone-device-type">Select One</button>
+          <div id="device-menu" class="menu" role="listbox" hidden>
+            <div role="option"><div data-automation-id="promptOption">Mobile</div></div>
+            <div role="option"><div data-automation-id="promptOption">Landline</div></div>
+          </div>
+        </div>
+
+        <div data-automation-id="formField-website">
+          <label data-automation-id="formLabel">Websites</label>
+          <button type="button" id="add-website">Add</button>
+          <p id="website-adds">0</p>
+        </div>
+      </fieldset>
 
       <button type="button" id="next" data-automation-id="pageFooterNextButton">Save and Continue</button>
       <p id="nav-clicks">0</p>
       <p id="page-state">info</p>
+      <p id="rerender-count">0</p>
     </section>
 
     <script>
@@ -87,10 +103,30 @@
       const email = document.getElementById('emailAddress--emailAddress');
       const lastName = document.getElementById('legalNameSection_lastName');
       let clicks = 0;
+      let rerenders = 0;
+      let websiteAdds = 0;
 
       function validEmail(value) {
         return /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test((value || '').trim());
       }
+
+      function resetDynamicControls() {
+        rerenders += 1;
+        document.getElementById('rerender-count').textContent = String(rerenders);
+        source.value = '';
+        delete source.dataset.selected;
+        sourceSelected.textContent = '0 items selected';
+        sourceMenu.hidden = true;
+        sourceNested.hidden = true;
+        document.querySelectorAll('input[name="previousWorker"]').forEach((radio) => {
+          radio.checked = false;
+        });
+        device.textContent = 'Select One';
+        deviceMenu.hidden = true;
+      }
+
+      lastName.addEventListener('change', resetDynamicControls);
+      email.addEventListener('change', resetDynamicControls);
 
       source.addEventListener('click', () => {
         sourceMenu.hidden = false;
@@ -124,6 +160,11 @@
         deviceMenu.hidden = true;
       });
 
+      document.getElementById('add-website').onclick = () => {
+        websiteAdds += 1;
+        document.getElementById('website-adds').textContent = String(websiteAdds);
+      };
+
       document.getElementById('next').onclick = () => {
         clicks += 1;
         document.getElementById('nav-clicks').textContent = String(clicks);
@@ -134,6 +175,7 @@
         }
         if (!validEmail(email.value)) errors.push('Email has an invalid email address format.');
         if (device.textContent.trim() === 'Select One') errors.push('Phone Device Type is required and must have a value.');
+        if (lastName.value.trim() !== 'Lovelace') errors.push('Family Name is required and must have a value.');
         const summary = document.getElementById('error-summary');
         const heading = document.querySelector('[data-automation-id="errorHeading"]');
         if (errors.length) {
@@ -145,7 +187,7 @@
         }
         heading.hidden = true;
         summary.hidden = true;
-        document.getElementById('family-warning').hidden = lastName.value !== 'LOVELACE';
+        document.getElementById('family-warning').hidden = lastName.value !== 'PSK';
         document.getElementById('page-state').textContent = 'continued';
       };
     </script>

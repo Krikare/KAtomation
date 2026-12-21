@@ -165,10 +165,10 @@ export function questionTextFor(doc: Document, el: Element): string {
 
 export function sectionContextFor(el: Element): string {
   const record = el.closest(
-    '[data-automation-id*="workExperience"], [data-automation-id*="education"], [data-record], .experience-entry, .education-entry, fieldset',
+    '[data-automation-id*="workExperience"], [data-automation-id*="education"], [data-record="employment"], [data-record="education"], .experience-entry, .education-entry',
   );
   if (record) {
-    const heading = record.querySelector('h1,h2,h3,h4,legend,[data-section-title],[data-automation-id="formLabel"]');
+    const heading = record.querySelector('h1,h2,h3,h4,legend,[data-section-title]');
     const company = (record.querySelector('input[id*="company" i], input[name*="company" i], input.company') as HTMLInputElement | null)?.value || '';
     const title = (record.querySelector('input[id*="title" i], input[name*="title" i], input[id*="jobTitle" i], input.title') as HTMLInputElement | null)?.value || '';
     const school = (record.querySelector('input[id*="school" i], input[name*="school" i], input[id*="institution" i], input.school') as HTMLInputElement | null)?.value || '';

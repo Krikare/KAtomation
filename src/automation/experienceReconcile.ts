@@ -39,7 +39,10 @@ function findAddButton(doc: Document, kind: 'employment' | 'education'): HTMLEle
     kind === 'employment'
       ? Array.from(doc.querySelectorAll('[data-automation-id*="workExperience"], [data-section="experience"]'))
       : Array.from(doc.querySelectorAll('[data-automation-id*="education"], [data-section="education"]'));
-  const scopedRoots = roots.length > 0 ? roots : Array.from(doc.querySelectorAll('section, [data-section]'));
+  if (roots.length === 0) {
+    return null;
+  }
+  const scopedRoots = roots;
   const buttons = scopedRoots.flatMap((root) => Array.from(root.querySelectorAll('button')));
   const preferred = buttons.find((button) => {
     const text = (button.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -60,8 +63,16 @@ function findAddButton(doc: Document, kind: 'employment' | 'education'): HTMLEle
 }
 
 function pageLooksLikeExperience(doc: Document): boolean {
-  const text = (doc.body?.innerText || '').toLowerCase();
-  if (/my experience|work experience|employment history/.test(text)) {
+  const heading = (
+    doc.querySelector('[data-automation-id="progressBarActiveStep"], [aria-current="step"], h2, h1')?.textContent || ''
+  )
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (/my information|contact information|application questions|voluntary|review/.test(heading)) {
+    return false;
+  }
+  if (/my experience|work experience|employment history|^education$/.test(heading)) {
     return true;
   }
   const nodes = Array.from(

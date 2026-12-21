@@ -1607,9 +1607,15 @@
         return;
       }
       const target = event.target;
-      if (target instanceof Element) {
-        markFieldEdited(target);
+      if (!(target instanceof Element)) {
+        return;
       }
+      const input = target;
+      const value = (input.value || target.textContent || "").trim();
+      if (!value || /^(select|select one|search|0 items selected)$/i.test(value)) {
+        return;
+      }
+      markFieldEdited(target);
     };
     doc.addEventListener("input", onUserEdit, true);
     doc.addEventListener("change", onUserEdit, true);
@@ -1759,10 +1765,10 @@
   }
   function sectionContextFor(el) {
     const record = el.closest(
-      '[data-automation-id*="workExperience"], [data-automation-id*="education"], [data-record], .experience-entry, .education-entry, fieldset'
+      '[data-automation-id*="workExperience"], [data-automation-id*="education"], [data-record="employment"], [data-record="education"], .experience-entry, .education-entry'
     );
     if (record) {
-      const heading2 = record.querySelector('h1,h2,h3,h4,legend,[data-section-title],[data-automation-id="formLabel"]');
+      const heading2 = record.querySelector("h1,h2,h3,h4,legend,[data-section-title]");
       const company = record.querySelector('input[id*="company" i], input[name*="company" i], input.company')?.value || "";
       const title = record.querySelector('input[id*="title" i], input[name*="title" i], input[id*="jobTitle" i], input.title')?.value || "";
       const school = record.querySelector('input[id*="school" i], input[name*="school" i], input[id*="institution" i], input.school')?.value || "";
@@ -2272,7 +2278,12 @@
   }
   async function fillField(doc, field, decision) {
     const el = findFieldElement(doc, field);
-    if (el && (isUserEditing(el) || wasManuallyEdited(field.field_id, el))) {
+    const currentValue2 = el ? readControlValue(el) || field.current_value : field.current_value;
+    const unanswered = !meaningful(currentValue2) && !fieldIsSatisfied(doc, field);
+    if (el && wasManuallyEdited(field.field_id, el) && !unanswered) {
+      return meaningful(field.current_value) || fieldIsSatisfied(doc, field);
+    }
+    if (el && isUserEditing(el) && !unanswered) {
       return meaningful(field.current_value) || fieldIsSatisfied(doc, field);
     }
     if (decision.validation_status === "clear_optional") {
@@ -2750,7 +2761,10 @@
   }
   function findAddButton(doc, kind) {
     const roots = kind === "employment" ? Array.from(doc.querySelectorAll('[data-automation-id*="workExperience"], [data-section="experience"]')) : Array.from(doc.querySelectorAll('[data-automation-id*="education"], [data-section="education"]'));
-    const scopedRoots = roots.length > 0 ? roots : Array.from(doc.querySelectorAll("section, [data-section]"));
+    if (roots.length === 0) {
+      return null;
+    }
+    const scopedRoots = roots;
     const buttons = scopedRoots.flatMap((root) => Array.from(root.querySelectorAll("button")));
     const preferred = buttons.find((button) => {
       const text = (button.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -2768,8 +2782,11 @@
     }) || null;
   }
   function pageLooksLikeExperience(doc) {
-    const text = (doc.body?.innerText || "").toLowerCase();
-    if (/my experience|work experience|employment history/.test(text)) {
+    const heading = (doc.querySelector('[data-automation-id="progressBarActiveStep"], [aria-current="step"], h2, h1')?.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+    if (/my information|contact information|application questions|voluntary|review/.test(heading)) {
+      return false;
+    }
+    if (/my experience|work experience|employment history|^education$/.test(heading)) {
       return true;
     }
     const nodes = Array.from(
@@ -3187,6 +3204,7 @@
             );
             if (decision?.validation_status !== "clear_optional" && hasMeaningfulValue(field.current_value) && fieldIsSatisfied(document, field) && !fieldInvalid && !decisionWantsChange) {
               completedFields += 1;
+              setStatus({ completedFields });
               continue;
             }
             if (!decision) {
@@ -3207,8 +3225,10 @@
             });
             if (filled) {
               completedFields += 1;
+              setStatus({ completedFields });
             }
           }
+          await new Promise((resolve) => setTimeout(resolve, 250));
           setStatus({ completedFields, state: "VALIDATING_FIELDS", currentAction: "Validating fields" });
           const errors = blockingValidationErrors(document);
           const rescanned = answerableFields();

@@ -487,6 +487,7 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
           !decisionWantsChange
         ) {
           completedFields += 1;
+          setStatus({ completedFields });
           continue;
         }
         if (!decision) {
@@ -511,8 +512,10 @@ export async function runAutomationLoop(options: { manual?: boolean } = {}): Pro
         });
         if (filled) {
           completedFields += 1;
+          setStatus({ completedFields });
         }
       }
+      await new Promise((resolve) => setTimeout(resolve, 250));
       setStatus({ completedFields, state: 'VALIDATING_FIELDS', currentAction: 'Validating fields' });
       const errors = blockingValidationErrors(document);
       const rescanned = answerableFields();

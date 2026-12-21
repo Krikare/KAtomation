@@ -85,6 +85,33 @@ describe('form scanner', () => {
     expect(radios[1]?.checked).toBe(true);
   });
 
+  it('does not copy the first field label onto later Workday controls', () => {
+    document.body.innerHTML = `
+      <h2>My Information</h2>
+      <fieldset>
+        <div data-automation-id="formField-legalName--firstName">
+          <label data-automation-id="formLabel" for="legalNameSection_firstName">First Name*</label>
+          <input id="legalNameSection_firstName" />
+        </div>
+        <div data-automation-id="formField-source">
+          <label data-automation-id="formLabel">How Did You Hear About Us?*</label>
+          <input id="source--source" data-uxi-widget-type="selectinput" placeholder="Search" />
+        </div>
+        <div data-automation-id="formField-phone-device-type">
+          <label data-automation-id="formLabel">Phone Device Type*</label>
+          <button type="button" data-automation-id="phone-device-type">Select One</button>
+        </div>
+      </fieldset>
+    `;
+    const fields = scanDocument(document);
+    const source = fields.find((field) => /how did you hear/i.test(field.question_text));
+    const device = fields.find((field) => /phone device type/i.test(field.question_text));
+    expect(source?.section_context).not.toMatch(/first name/i);
+    expect(device?.section_context).not.toMatch(/first name/i);
+    expect(source?.current_value).toBe('');
+    expect(device?.current_value).toBe('');
+  });
+
   it('scans live Workday My Information control types', () => {
     document.body.innerHTML = `
       <div data-automation-id="formField-source">

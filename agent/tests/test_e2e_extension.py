@@ -355,6 +355,13 @@ def test_https_origin_start_fills_fields_through_background_proxy(tmp_path: Path
             )
             state = _page_state(page)
             page.bring_to_front()
+            popup.wait_for_function(
+                """async () => {
+                  const status = await chrome.runtime.sendMessage({type:'GET_AUTOMATION_STATUS'});
+                  return Boolean(status?.automation?.completedFields > 0);
+                }""",
+                timeout=10000,
+            )
             status = popup.evaluate("async () => chrome.runtime.sendMessage({type:'GET_AUTOMATION_STATUS'})")
             context.close()
             assert state["first"] == "Ada"
@@ -755,6 +762,77 @@ def test_proofpoint_my_information_live_controls(tmp_path: Path) -> None:
             assert evidence["previousNo"] is True
             assert evidence["previousYes"] is False
             assert evidence["page"] in {"info", "continued"}
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_reconciliation_dropdown_radio_rerender_and_navigation(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={
+                **PROFILE,
+                "personal": {
+                    **PROFILE["personal"],
+                    "email": "ada.lovelace@example.com",
+                    "last_name": "Lovelace",
+                },
+                "application": {
+                    "career_status": "fresher",
+                    "previously_worked_for_employer": "no",
+                    "former_employee": "no",
+                    "preferred_job_source": "Company Careers Site",
+                    "phone_device_type": "Mobile",
+                    "phone_extension": "",
+                },
+                "automation": {"automatic_application": True, "automatic_submission": False},
+            },
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_proofpoint_info/index.html")
+            page.wait_for_function(
+                """() => document.getElementById('emailAddress--emailAddress')?.value === 'ada.lovelace@example.com'
+                  && document.getElementById('legalNameSection_lastName')?.value === 'Lovelace'
+                  && document.querySelector('[data-automation-id="phone-device-type"]')?.textContent === 'Mobile'
+                  && document.getElementById('source--source')?.dataset.selected === 'Careers Website'
+                  && document.querySelector('input[name="previousWorker"][value="false"]')?.checked === true
+                  && document.getElementById('page-state')?.textContent === 'continued'""",
+                timeout=25000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  email: document.getElementById('emailAddress--emailAddress')?.value || '',
+                  lastName: document.getElementById('legalNameSection_lastName')?.value || '',
+                  device: document.querySelector('[data-automation-id="phone-device-type"]')?.textContent || '',
+                  source: document.getElementById('source--source')?.dataset.selected || '',
+                  previousNo: document.querySelector('input[name="previousWorker"][value="false"]')?.checked || false,
+                  previousYes: document.querySelector('input[name="previousWorker"][value="true"]')?.checked || false,
+                  clicks: document.getElementById('nav-clicks')?.textContent || '0',
+                  page: document.getElementById('page-state')?.textContent || '',
+                  rerenders: document.getElementById('rerender-count')?.textContent || '0',
+                  websiteAdds: document.getElementById('website-adds')?.textContent || '0',
+                  errorsHidden: document.getElementById('error-summary')?.hidden ?? true,
+                })"""
+            )
+            context.close()
+            assert evidence["email"] == "ada.lovelace@example.com"
+            assert evidence["lastName"] == "Lovelace"
+            assert evidence["device"] == "Mobile"
+            assert evidence["source"] == "Careers Website"
+            assert evidence["previousNo"] is True
+            assert evidence["previousYes"] is False
+            assert evidence["page"] == "continued"
+            assert int(evidence["rerenders"]) >= 1
+            assert evidence["websiteAdds"] == "0"
+            assert evidence["errorsHidden"] is True
     finally:
         _stop_servers(backend, site)
 
