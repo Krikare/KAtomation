@@ -199,7 +199,11 @@ chrome.runtime.onMessage.addListener(
           getAutomationStatus().state !== 'WAITING_FOR_LOGIN' &&
           getAutomationStatus().state !== 'WAITING_FOR_RESUME_UPLOAD' &&
           getAutomationStatus().state !== 'WAITING_FOR_PORTAL_RESUME_PROCESSING' &&
-          getAutomationStatus().state !== 'READY_TO_SUBMIT';
+          getAutomationStatus().state !== 'WAITING_FOR_FORM_READY' &&
+          getAutomationStatus().state !== 'READY_TO_SUBMIT' &&
+          getAutomationStatus().state !== 'SCAN_FAILED' &&
+          getAutomationStatus().state !== 'VALIDATION_FAILED' &&
+          getAutomationStatus().state !== 'CORRECTING';
 
         if (message.type === 'RESUME_AUTOMATION') {
           resumeAutomation();

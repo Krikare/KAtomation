@@ -16,7 +16,8 @@ def _to_records(employment: list[EmploymentRecord] | list[ExtractedEmployment]) 
         start = parse_partial_date(getattr(item, "start_date", ""), end=False)
         currently = bool(getattr(item, "currently_working", False))
         end_raw = getattr(item, "end_date", "")
-        end = today if currently or not end_raw else parse_partial_date(end_raw, end=True)
+        present = bool(end_raw) and str(end_raw).strip().lower() in {"present", "current", "now"}
+        end = today if currently or not end_raw or present else parse_partial_date(end_raw, end=True)
         if start and end and end >= start:
             intervals.append((start, end))
     return intervals

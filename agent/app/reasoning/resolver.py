@@ -24,11 +24,13 @@ from app.reasoning.formatters import format_address, format_salary, internationa
 from app.reasoning.options import (
     authorization_option,
     match_country_code_option,
+    match_degree_option,
     match_option,
     match_source_option,
     sponsorship_option,
 )
 from app.reasoning.precedence import choose_value
+from app.reasoning.screening import consent_authorized, employer_from_question, screening_value
 from app.reasoning.reconcile import (
     EDUCATION_CATEGORIES,
     EMPLOYMENT_CATEGORIES,
@@ -234,6 +236,7 @@ def _profile_value(
         "phone_device_type": profile.application.phone_device_type,
         "how_did_you_hear": profile.application.preferred_job_source,
         "previously_employed_here": _previously_employed_here(profile, job, question),
+        "employee_referral": screening_value("employee_referral", profile, job, question),
         "address": p.address,
         "address_line_2": p.address_line_2,
         "city": p.city,
@@ -241,6 +244,8 @@ def _profile_value(
         "country": p.country,
         "postal_code": p.postal_code,
         "current_location": p.current_location or ", ".join(part for part in [p.city, p.country] if part),
+        "employment_location": (current.location if current else ""),
+        "education_location": edu.country if edu else "",
         "current_company": current.company if current else "",
         "current_job_title": current.job_title if current else "",
         "previous_company": previous.company if previous else "",
@@ -276,15 +281,22 @@ def _profile_value(
         "portfolio_url": profile.links.portfolio_url,
         "personal_website": profile.links.personal_website or profile.links.portfolio_url,
         "twitter_url": profile.links.twitter_url,
-        "work_authorization": prefs.work_authorized,
-        "legally_authorized_to_work": prefs.work_authorized,
-        "visa_sponsorship": prefs.sponsorship_required,
-        "require_sponsorship_now": prefs.sponsorship_required,
-        "require_sponsorship_future": prefs.sponsorship_required_future or prefs.sponsorship_required,
+        "work_authorization": screening_value("work_authorization", profile, job, question),
+        "legally_authorized_to_work": screening_value("legally_authorized_to_work", profile, job, question),
+        "visa_sponsorship": screening_value("visa_sponsorship", profile, job, question),
+        "require_sponsorship_now": screening_value("require_sponsorship_now", profile, job, question),
+        "require_sponsorship_future": screening_value("require_sponsorship_future", profile, job, question),
+        "non_compete": screening_value("non_compete", profile, job, question),
+        "non_compete_agreement": screening_value("non_compete_agreement", profile, job, question),
+        "non_solicitation_agreement": screening_value("non_solicitation_agreement", profile, job, question),
+        "relatives_employed_here": screening_value("relatives_employed_here", profile, job, question),
+        "relatives_at_company": screening_value("relatives_at_company", profile, job, question),
+        "conflict_of_interest": screening_value("conflict_of_interest", profile, job, question),
         "relocation_preference": prefs.relocation_preference,
         "remote_work_preference": prefs.remote_work_preference,
         "travel_willingness": prefs.travel_willingness,
         "preferred_location": prefs.preferred_location,
+        "preferred_job_location": prefs.preferred_location,
         "willing_to_commute": prefs.willing_to_commute,
         "overtime_willingness": prefs.overtime_willingness,
         "shift_preference": prefs.shift_preference,
@@ -458,17 +470,70 @@ class AnswerResolver:
             )
 
         if category in ATTESTATION_CATEGORIES:
+            checked = existing.lower() in {"yes", "true", "checked", "on", "1"} or existing.lower().startswith("yes")
+            if checked:
+                return AnswerDecision(
+                    field_id=field.field_id,
+                    category=category,
+                    predicted_answer=existing or "yes",
+                    source="existing_value",
+                    confidence=1.0,
+                    supporting_evidence=evidence + ["Preserved an attestation the user already checked."],
+                    validation_status="preserved",
+                    requires_user_input=False,
+                    abstained=False,
+                )
+            employer = employer_from_question(field.question_text, job)
+            version_match = re.search(r"\bversion\s*[:#]?\s*([A-Za-z0-9._-]+)", field.question_text, re.I)
+            consent_type = "privacy" if category == "consent_privacy" else "terms" if category == "terms_agreement" else category
+            if category in {"consent_privacy", "terms_agreement"} and consent_authorized(
+                profile,
+                employer,
+                consent_type,
+                version_match.group(1) if version_match else "",
+            ):
+                return self._finalize(
+                    field,
+                    category,
+                    "yes",
+                    "authorized_consent",
+                    1.0,
+                    evidence + ["Used an explicitly authorized employer policy consent."],
+                )
             return AnswerDecision(
                 field_id=field.field_id,
                 category=category,
                 predicted_answer=None,
                 source="attestation",
                 confidence=confidence,
-                supporting_evidence=evidence + ["Mandatory personal attestation requires the user."],
+                supporting_evidence=evidence + ["Mandatory personal attestation requires explicit user authorization."],
                 validation_status="requires_user",
                 requires_user_input=True,
                 abstained=True,
             )
+
+        if category == "marketing_consent":
+            configured = (profile.application.marketing_consent or "").strip()
+            if not configured:
+                return AnswerDecision(
+                    field_id=field.field_id,
+                    category=category,
+                    predicted_answer=None,
+                    source="profile",
+                    confidence=confidence,
+                    supporting_evidence=evidence + ["Optional marketing consent was left unanswered."],
+                    validation_status="unresolved",
+                    requires_user_input=False,
+                    abstained=True,
+                )
+
+        section_key_early = field.section_context or field.field_id
+        if section_key_early in employment_sections and category in {"city", "current_location", "employment_location"}:
+            category = "employment_location"
+            evidence.append("employment_location_context")
+        elif section_key_early in education_sections and category in {"city", "current_location", "education_location"}:
+            category = "education_location"
+            evidence.append("education_location_context")
 
         if category in OPEN_ENDED_CATEGORIES and category != "employment_responsibilities":
             generated = build_open_ended(category, profile, resume, job)
@@ -505,8 +570,15 @@ class AnswerResolver:
         )
         if section_key in employment_sections and category in EMPLOYMENT_CATEGORIES:
             profile_value = employment_value(matched_employment, category) if matched_employment else ""
+        if section_key in employment_sections and category == "currently_employed" and matched_employment:
+            profile_value = "yes" if matched_employment.currently_working else "no"
         if section_key in education_sections and category in EDUCATION_CATEGORIES:
             profile_value = education_value(matched_education, category) if matched_education else ""
+        if category in {"employment_start_date", "employment_end_date", "education_start_date", "education_end_date"} and profile_value:
+            if not (category == "employment_end_date" and profile_value.lower() == "present"):
+                parsed = parse_partial_date(profile_value, end=category.endswith("end_date"))
+                if parsed:
+                    profile_value = format_date(parsed, detect_date_format(field.question_text, field.field_type))
         if category == "employment_responsibilities" and not profile_value and section_key not in employment_sections:
             profile_value = build_open_ended(category, profile, resume, job) or ""
         resume_value = _resume_value(category, resume)
@@ -558,7 +630,34 @@ class AnswerResolver:
                 requires_user_input=True,
                 abstained=True,
             )
+        screening_categories = {
+            "non_compete",
+            "non_compete_agreement",
+            "non_solicitation_agreement",
+            "relatives_employed_here",
+            "relatives_at_company",
+            "conflict_of_interest",
+            "work_authorization",
+            "legally_authorized_to_work",
+            "visa_sponsorship",
+            "require_sponsorship_now",
+            "require_sponsorship_future",
+            "employee_referral",
+            "previously_employed_here",
+        }
         if not value:
+            if category in screening_categories:
+                return AnswerDecision(
+                    field_id=field.field_id,
+                    category=category,
+                    predicted_answer=None,
+                    source=source,
+                    confidence=confidence,
+                    supporting_evidence=evidence + ["Verified screening answer is not configured."],
+                    validation_status="unresolved",
+                    requires_user_input=True,
+                    abstained=True,
+                )
             if existing and not placeholder and field.validation_status != "invalid":
                 return AnswerDecision(
                     field_id=field.field_id,
@@ -620,6 +719,8 @@ class AnswerResolver:
                 option_match = match_source_option(answer, field.available_options)
             elif category == "phone_country_code":
                 option_match = match_country_code_option(answer, field.available_options)
+            elif category in {"degree", "highest_qualification"}:
+                option_match = match_degree_option(answer, field.available_options)
             else:
                 option_match = match_option(answer, field.available_options)
             if option_match is None and category == "how_did_you_hear":

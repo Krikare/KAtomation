@@ -85,6 +85,73 @@ describe('form scanner', () => {
     expect(radios[1]?.checked).toBe(true);
   });
 
+  it('does not leak hidden experience records into My Information section context', () => {
+    document.body.innerHTML = `
+      <section class="page active" data-step="info">
+        <h2>My Information</h2>
+        <label for="last_name">Family Name *</label>
+        <input id="last_name" />
+        <label for="city">City *</label>
+        <input id="city" />
+      </section>
+      <section class="page" data-step="experience" style="display:none">
+        <h2>My Experience</h2>
+        <h4>Work Experience 1</h4>
+        <input class="company" value="Northwind Labs" />
+        <input class="school" value="Wrong School" />
+      </section>
+    `;
+    const fields = scanDocument(document);
+    const lastName = fields.find((field) => field.field_id === 'last_name');
+    const city = fields.find((field) => field.field_id === 'city');
+    expect(lastName?.section_context || '').not.toMatch(/work experience|wrong school|northwind/i);
+    expect(city?.section_context || '').not.toMatch(/work experience|wrong school|northwind/i);
+  });
+
+  it('keeps repeated Workday records in separate section contexts without automation ids', () => {
+    document.body.innerHTML = `
+      <h2>My Experience</h2>
+      <div>
+        <h4>Work Experience 1</h4>
+        <label>Company</label><input class="company" value="Northwind Labs" />
+      </div>
+      <div>
+        <h4>Work Experience 2</h4>
+        <label>Company</label><input class="company" value="Campus Cafe" />
+      </div>
+    `;
+    const fields = scanDocument(document);
+    expect(fields[0]?.section_context).toMatch(/Work Experience 1/);
+    expect(fields[1]?.section_context).toMatch(/Work Experience 2/);
+    expect(fields[0]?.section_context).not.toBe(fields[1]?.section_context);
+  });
+
+  it('uses the nearest preceding label and a unique selector for sibling fields', () => {
+    document.body.innerHTML = `
+      <div class="experience-entry">
+        <label>Company</label><input class="company" />
+        <label>Job Title</label><input class="title" />
+        <label>Location</label><input class="location" />
+        <label>From</label><input class="from" />
+        <label>To</label><input class="to" />
+        <label>Role Description</label><textarea class="description"></textarea>
+      </div>
+    `;
+    const fields = scanDocument(document);
+    expect(fields.map((field) => field.question_text)).toEqual([
+      'Company',
+      'Job Title',
+      'Location',
+      'From',
+      'To',
+      'Role Description',
+    ]);
+    const location = fields.find((field) => field.question_text === 'Location');
+    const from = fields.find((field) => field.question_text === 'From');
+    expect(findFieldElement(document, location!)?.className).toBe('location');
+    expect(findFieldElement(document, from!)?.className).toBe('from');
+  });
+
   it('does not copy the first field label onto later Workday controls', () => {
     document.body.innerHTML = `
       <h2>My Information</h2>

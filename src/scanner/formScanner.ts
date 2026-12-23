@@ -96,6 +96,91 @@ function radioGroupQuestion(doc: Document, el: Element): string {
   return name.replace(/[_-]+/g, ' ').trim();
 }
 
+function precedingLabel(el: Element): string {
+  let node: Element | null = el.previousElementSibling;
+  while (node) {
+    const tag = node.tagName.toLowerCase();
+    if (tag === 'label' || node.getAttribute('data-automation-id') === 'formLabel') {
+      const text = textOf(node);
+      if (text) {
+        return text;
+      }
+    }
+    if (['input', 'textarea', 'select', 'button'].includes(tag)) {
+      break;
+    }
+    node = node.previousElementSibling;
+  }
+  return '';
+}
+
+function uniqueSelector(el: Element): string {
+  const doc = el.ownerDocument;
+  const idAttr = el.getAttribute('id');
+  if (idAttr) {
+    const selector = `#${cssEscape(idAttr)}`;
+    try {
+      if (doc.querySelectorAll(selector).length === 1) {
+        return selector;
+      }
+    } catch {
+      // Fall through to a more specific selector.
+    }
+  }
+  const automationId = el.getAttribute('data-automation-id');
+  if (automationId) {
+    const selector = `[data-automation-id="${cssEscape(automationId)}"]`;
+    try {
+      if (doc.querySelectorAll(selector).length === 1) {
+        return selector;
+      }
+    } catch {
+      // Fall through to a more specific selector.
+    }
+  }
+  const name = el.getAttribute('name');
+  if (name) {
+    const selector = `${el.tagName.toLowerCase()}[name="${cssEscape(name)}"]`;
+    try {
+      if (doc.querySelectorAll(selector).length === 1) {
+        return selector;
+      }
+    } catch {
+      // Fall through to a more specific selector.
+    }
+  }
+  if (el.classList.length > 0) {
+    const selector = `${el.tagName.toLowerCase()}.${Array.from(el.classList)
+      .map((value) => cssEscape(value))
+      .join('.')}`;
+    try {
+      if (doc.querySelectorAll(selector).length === 1) {
+        return selector;
+      }
+    } catch {
+      // Fall through to a path selector.
+    }
+  }
+  const parts: string[] = [];
+  let node: Element | null = el;
+  while (node && node !== doc.documentElement) {
+    const parent: Element | null = node.parentElement;
+    if (!parent) {
+      break;
+    }
+    const tag = node.tagName.toLowerCase();
+    const siblings = Array.from(parent.children).filter((child) => child.tagName === node!.tagName);
+    const index = siblings.indexOf(node) + 1;
+    parts.unshift(`${tag}:nth-of-type(${index})`);
+    if (parent.id) {
+      parts.unshift(`#${cssEscape(parent.id)}`);
+      break;
+    }
+    node = parent;
+  }
+  return parts.join(' > ');
+}
+
 function workdayFieldLabel(el: Element): string {
   const formField =
     el.closest('[data-automation-id^="formField-"]') ||
@@ -148,6 +233,10 @@ export function questionTextFor(doc: Document, el: Element): string {
   if (wrapping && textOf(wrapping) && type !== 'radio') {
     return textOf(wrapping);
   }
+  const previous = precedingLabel(el);
+  if (previous) {
+    return previous;
+  }
   const placeholder = el.getAttribute('placeholder');
   if (placeholder?.trim()) {
     return placeholder.trim();
@@ -155,23 +244,48 @@ export function questionTextFor(doc: Document, el: Element): string {
   const name = el.getAttribute('name') || el.getAttribute('id') || '';
   const nearby = el.closest('div,fieldset,li,section,p');
   if (nearby) {
-    const legend = nearby.querySelector('legend, label, .label, [data-label]');
-    if (textOf(legend)) {
-      return textOf(legend);
+    const labels = Array.from(nearby.querySelectorAll('legend, label, .label, [data-label]')).filter((label) => textOf(label));
+    if (labels.length === 1) {
+      return textOf(labels[0]);
     }
   }
   return name.replace(/[_-]+/g, ' ').trim();
 }
 
-export function sectionContextFor(el: Element): string {
-  const record = el.closest(
-    '[data-automation-id*="workExperience"], [data-automation-id*="education"], [data-record="employment"], [data-record="education"], .experience-entry, .education-entry',
+function numberedRecordContainer(el: Element): Element | null {
+  const attributed = el.closest(
+    '[data-automation-id^="workExperience-"], [data-automation-id^="education-"], [data-automation-id*="workExperience-"], [data-automation-id*="education-"], [data-record="employment"], [data-record="education"], [data-record="website"], .experience-entry, .education-entry, .website-entry',
   );
+  if (attributed && visible(attributed) && !/Section$/i.test(attributed.getAttribute('data-automation-id') || '')) {
+    return attributed;
+  }
+  const page = el.closest('.page, [data-step], [data-automation-id="myExperiencePage"], [data-automation-id="myInformationPage"]');
+  let node: Element | null = el.parentElement;
+  while (node) {
+    if (page && !page.contains(node) && node !== page) {
+      break;
+    }
+    const headings = Array.from(node.querySelectorAll('h3,h4,legend')).filter(visible).map((heading) => textOf(heading));
+    const numbered = headings.filter((heading) => /^(work experience|education)\s*\d+/i.test(heading));
+    if (numbered.length === 1 && node.querySelector('input, textarea, select')) {
+      return node;
+    }
+    if (page && node === page) {
+      break;
+    }
+    node = node.parentElement;
+  }
+  const website = el.closest('[data-automation-id*="website"], [data-section="websites"]');
+  return website && visible(website) ? website : null;
+}
+
+export function sectionContextFor(el: Element): string {
+  const record = numberedRecordContainer(el);
   if (record) {
     const heading = record.querySelector('h1,h2,h3,h4,legend,[data-section-title]');
-    const company = (record.querySelector('input[id*="company" i], input[name*="company" i], input.company') as HTMLInputElement | null)?.value || '';
-    const title = (record.querySelector('input[id*="title" i], input[name*="title" i], input[id*="jobTitle" i], input.title') as HTMLInputElement | null)?.value || '';
-    const school = (record.querySelector('input[id*="school" i], input[name*="school" i], input[id*="institution" i], input.school') as HTMLInputElement | null)?.value || '';
+    const company = (record.querySelector('input[id*="company" i], input[name*="company" i], input.company, [data-automation-id="company"]') as HTMLInputElement | null)?.value || '';
+    const title = (record.querySelector('input[id*="title" i], input[name*="title" i], input[id*="jobTitle" i], input.title, [data-automation-id="jobTitle"]') as HTMLInputElement | null)?.value || '';
+    const school = (record.querySelector('input[id*="school" i], input[name*="school" i], input[id*="institution" i], input.school, [data-automation-id="school"]') as HTMLInputElement | null)?.value || '';
     return [textOf(heading), company, title, school, record.getAttribute('data-automation-id') || '']
       .filter(Boolean)
       .join(' | ')
@@ -248,6 +362,9 @@ function currentValue(el: Element, type: FieldType): string {
   if (type === 'contenteditable') {
     return textOf(el);
   }
+  if (type === 'month' || type === 'date') {
+    return readControlValue(el);
+  }
   return ((el as HTMLInputElement).value || '').trim();
 }
 
@@ -255,6 +372,13 @@ function requiredOf(el: Element): boolean {
   const question = questionTextFor(el.ownerDocument, el);
   const formField = el.closest('[data-automation-id^="formField-"]');
   const formLabel = textOf(formField?.querySelector('[data-automation-id="formLabel"], label, legend'));
+  const optionalAttachment = /additional attachment|optional attachment|cover letter/i.test(`${question} ${formLabel} ${el.closest('[data-section], section, div')?.textContent?.slice(0, 80) || ''}`);
+  if (optionalAttachment && !el.hasAttribute('required') && el.getAttribute('aria-required') !== 'true') {
+    return false;
+  }
+  if ((el as HTMLInputElement).type === 'file' && /resume|cv|curriculum/i.test(`${question} ${formLabel}`)) {
+    return true;
+  }
   return (
     el.hasAttribute('required') ||
     el.getAttribute('aria-required') === 'true' ||
@@ -335,6 +459,10 @@ export function scanDocument(doc: Document): ScannedField[] {
       if (el.tagName.toLowerCase() === 'input' && SKIP_INPUT_TYPES.has(((el as HTMLInputElement).type || '').toLowerCase())) {
         continue;
       }
+      const automationId = (el.getAttribute('data-automation-id') || '').toLowerCase();
+      if (automationId.includes('datesectionyear')) {
+        continue;
+      }
       const owner = el.ownerDocument || doc;
       const question = questionTextFor(owner, el);
       const idAttr = el.getAttribute('id');
@@ -359,7 +487,7 @@ export function scanDocument(doc: Document): ScannedField[] {
           emailLooksInvalid(question || id, currentValue(el, type))
             ? 'invalid'
             : 'unknown',
-        selector: idAttr ? `#${cssEscape(idAttr)}` : '',
+        selector: type === 'radio' ? (idAttr ? uniqueSelector(el) : '') : uniqueSelector(el),
         manual_edit: wasManuallyEdited(id, el),
       });
     }
@@ -381,19 +509,62 @@ export function scanDocument(doc: Document): ScannedField[] {
   });
 }
 
-export function extractJobText(doc: Document): { company: string; title: string; text: string } {
+function titleCaseEmployer(value: string): string {
+  return value
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function employerFromWorkdayHost(hostname: string): string {
+  const host = hostname.toLowerCase();
+  const tenant =
+    host.match(/^([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com$/)?.[1] ||
+    host.match(/^([a-z0-9-]+)\.myworkdayjobs\.com$/)?.[1] ||
+    '';
+  if (!tenant || /^(www|wd\d+)$/.test(tenant)) {
+    return '';
+  }
+  return titleCaseEmployer(tenant);
+}
+
+function employerFromMetadata(doc: Document): string {
+  const meta =
+    doc.querySelector('meta[property="og:site_name"]')?.getAttribute('content') ||
+    doc.querySelector('meta[name="application-name"]')?.getAttribute('content') ||
+    doc.querySelector('meta[name="author"]')?.getAttribute('content') ||
+    '';
+  return meta.replace(/\s+/g, ' ').trim();
+}
+
+export function extractJobText(doc: Document, url = ''): { company: string; title: string; text: string; location: string } {
   const title =
     textOf(doc.querySelector('h1')) ||
     textOf(doc.querySelector('[data-job-title]')) ||
     doc.title;
+  const pageUrl = url || doc.location?.href || '';
+  let hostname = '';
+  try {
+    hostname = pageUrl ? new URL(pageUrl).hostname : '';
+  } catch {
+    hostname = '';
+  }
   const company =
     textOf(doc.querySelector('[data-company]')) ||
     textOf(doc.querySelector('.company')) ||
+    textOf(doc.querySelector('[data-automation-id="company"], [data-automation-id="jobPostingCompany"], [data-automation-id="companyName"]')) ||
+    employerFromMetadata(doc) ||
+    textOf(doc.querySelector('img[alt*="logo" i], img[alt*="careers" i]'))?.replace(/\s+(logo|careers).*$/i, '').trim() ||
+    employerFromWorkdayHost(hostname) ||
     '';
   const description =
     textOf(doc.querySelector('[data-job-description], #job-description, .job-description, article')) ||
     textOf(doc.body).slice(0, 8000);
-  return { company, title, text: description };
+  const location =
+    textOf(doc.querySelector('[data-job-location], [data-automation-id="jobLocation"], [data-automation-id="locations"]')) ||
+    (textOf(doc.body).match(/\blocations?\s*[:\-]\s*([^\n|]{3,80})/i)?.[1] || '').trim();
+  return { company, title, text: description, location };
 }
 
 export function detectCaptchaOrMfa(doc: Document): string | null {

@@ -6,6 +6,7 @@ export type AutomationState =
   | 'RESUME_UPLOAD_IN_PROGRESS'
   | 'RESUME_UPLOAD_SUCCEEDED'
   | 'WAITING_FOR_PORTAL_RESUME_PROCESSING'
+  | 'WAITING_FOR_FORM_READY'
   | 'APPLICATION_FORM_READY'
   | 'AUTOMATION_ACTIVE'
   | 'PARSING_CV'
@@ -18,6 +19,9 @@ export type AutomationState =
   | 'RESOLVING_ERRORS'
   | 'NAVIGATING'
   | 'REVIEWING'
+  | 'CORRECTING'
+  | 'VALIDATION_FAILED'
+  | 'SCAN_FAILED'
   | 'READY_TO_SUBMIT'
   | 'SUBMITTING'
   | 'CONFIRMING'
@@ -82,6 +86,8 @@ export interface AutomationStatus {
   progress: number;
   paused: boolean;
   lastError: string;
+  workflowStage: string;
+  blockingReason: string;
 }
 
 export const DEFAULT_AUTOMATION_STATUS: AutomationStatus = {
@@ -96,4 +102,6 @@ export const DEFAULT_AUTOMATION_STATUS: AutomationStatus = {
   progress: 0,
   paused: false,
   lastError: '',
+  workflowStage: '',
+  blockingReason: '',
 };

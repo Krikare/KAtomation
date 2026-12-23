@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Full Application Flow</title>
+    <style>
+      body { font-family: sans-serif; max-width: 860px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input, textarea, select { width: 100%; padding: 8px; margin-top: 4px; }
+      .page { display: none; }
+      .page.active { display: block; }
+      .entry { border: 1px solid #ccc; padding: 12px; margin-top: 12px; }
+      .date-row { display: flex; gap: 8px; }
+      [role="option"], [data-automation-id="promptOption"] { padding: 6px; cursor: pointer; }
+      .menu { border: 1px solid #ccc; padding: 8px; margin-top: 4px; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Proofpoint</p>
+    <h1 data-job-title>AI Research Intern</h1>
+    <p data-job-location>United States</p>
+    <article data-job-description>Proofpoint internship in the United States.</article>
+    <nav aria-label="Application progress">
+      <span data-automation-id="progressBarActiveStep" aria-current="step">My Information</span>
+    </nav>
+
+    <section class="page active" data-step="info">
+      <h2>My Information</h2>
+      <label for="first_name">First Name *</label>
+      <input id="first_name" value="Ada" required />
+      <label for="last_name">Family Name *</label>
+      <input id="last_name" value="PSK" required />
+      <label for="email">Email *</label>
+      <input id="email" value="not-an-email" required />
+      <label for="city">City *</label>
+      <input id="city" value="" required />
+      <button type="button" id="next-info">Save and Continue</button>
+    </section>
+
+    <section class="page" data-step="experience">
+      <h2>My Experience</h2>
+      <div data-automation-id="workExperienceSection">
+        <h3>Work Experience</h3>
+        <div class="experience-entry" data-record="employment" data-automation-id="workExperience-1">
+          <h4>Work Experience 1</h4>
+          <div data-automation-id="formField-company">
+            <label data-automation-id="formLabel" for="company-1">Company</label>
+            <input id="company-1" class="company" value="Northwind Labs" />
+          </div>
+          <div data-automation-id="formField-title">
+            <label data-automation-id="formLabel" for="title-1">Job Title</label>
+            <input id="title-1" class="title" value="Software Intern" />
+          </div>
+          <div data-automation-id="formField-location">
+            <label data-automation-id="formLabel" for="location-1">Location</label>
+            <input id="location-1" class="location" value="Kurnool, India" />
+          </div>
+          <div data-automation-id="formField-startDate">
+            <label data-automation-id="formLabel">From</label>
+            <div class="date-row">
+              <input id="from-month" data-automation-id="dateSectionMonth-input" aria-label="Month" value="12" />
+              <input id="from-year" data-automation-id="dateSectionYear-input" aria-label="Year" value="2025" />
+            </div>
+          </div>
+          <div data-automation-id="formField-endDate">
+            <label data-automation-id="formLabel">To</label>
+            <div class="date-row">
+              <input id="to-month" data-automation-id="dateSectionMonth-input" aria-label="Month" value="12" />
+              <input id="to-year" data-automation-id="dateSectionYear-input" aria-label="Year" value="2025" />
+            </div>
+          </div>
+          <label class="checkbox-row"><input id="currently-working" type="checkbox" /> I currently work here</label>
+          <div data-automation-id="formField-description">
+            <label data-automation-id="formLabel" for="description-1">Role Description</label>
+            <textarea id="description-1" class="description">Parser generated internship summary.</textarea>
+          </div>
+        </div>
+      </div>
+
+      <div data-automation-id="educationSection">
+        <h3>Education</h3>
+        <div class="education-entry" data-record="education" data-automation-id="education-1">
+          <label for="school-1">School or University</label>
+          <input id="school-1" class="school" value="Wrong School" />
+          <label for="degree-1">Degree</label>
+          <select id="degree-1" class="degree">
+            <option>Bachelor of Science (BS)</option>
+            <option>B.Tech</option>
+            <option>Bachelor of Technology</option>
+            <option>Bachelor of Engineering</option>
+            <option>Bachelor's Degree</option>
+          </select>
+          <label for="major-1">Field of Study</label>
+          <select id="major-1" class="major">
+            <option>History</option>
+            <option>Computer Science</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <h3>Websites</h3>
+        <div id="websites"></div>
+        <button type="button" id="add-website">Add</button>
+      </div>
+
+      <div>
+        <h3>Social Network URLs</h3>
+        <label for="linkedin">LinkedIn</label>
+        <input id="linkedin" value="https://www.linkedin.com/in/adalovelace" />
+      </div>
+
+      <div>
+        <h3>Resume/CV</h3>
+        <p class="uploaded-file" id="resume-name">ada_lovelace.pdf</p>
+        <input id="resume-file" type="file" />
+      </div>
+      <button type="button" id="next-experience">Save and Continue</button>
+    </section>
+
+    <section class="page" data-step="questions">
+      <h2>Application Questions</h2>
+      <div data-automation-id="formField-noncompete">
+        <label data-automation-id="formLabel">Are you currently bound by a non-compete or non-solicitation agreement? *</label>
+        <button type="button" id="q-noncompete" aria-haspopup="listbox" data-automation-id="noncompete">Select One</button>
+        <div id="menu-noncompete" class="menu" hidden>
+          <div role="option" data-automation-id="promptOption">Yes</div>
+          <div role="option" data-automation-id="promptOption">No</div>
+        </div>
+      </div>
+      <div data-automation-id="formField-auth">
+        <label data-automation-id="formLabel">Are you eligible to work in the position's country? *</label>
+        <button type="button" id="q-auth" aria-haspopup="listbox">Select One</button>
+        <div id="menu-auth" class="menu" hidden>
+          <div role="option" data-automation-id="promptOption">Yes</div>
+          <div role="option" data-automation-id="promptOption">No</div>
+        </div>
+      </div>
+      <div data-automation-id="formField-sponsor">
+        <label data-automation-id="formLabel">Will you now or in the future require visa sponsorship? *</label>
+        <button type="button" id="q-sponsor" aria-haspopup="listbox">Select One</button>
+        <div id="menu-sponsor" class="menu" hidden>
+          <div role="option" data-automation-id="promptOption">Yes</div>
+          <div role="option" data-automation-id="promptOption">No</div>
+        </div>
+      </div>
+      <div data-automation-id="formField-relatives">
+        <label data-automation-id="formLabel">Do you have any relatives or a partner employed by Proofpoint? *</label>
+        <button type="button" id="q-relatives" aria-haspopup="listbox">Select One</button>
+        <div id="menu-relatives" class="menu" hidden>
+          <div role="option" data-automation-id="promptOption">Yes</div>
+          <div role="option" data-automation-id="promptOption">No</div>
+        </div>
+      </div>
+      <button type="button" id="next-questions">Save and Continue</button>
+    </section>
+
+    <section class="page" data-step="voluntary">
+      <h2>Voluntary Disclosures</h2>
+      <p id="voluntary-ready">Voluntary Disclosures</p>
+    </section>
+
+    <p id="page-state">info</p>
+    <p id="website-adds">0</p>
+    <p id="submit-clicked">0</p>
+
+    <script>
+      const preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests";
+      const pages = [...document.querySelectorAll('.page')];
+      function show(step) {
+        pages.forEach((page) => page.classList.toggle('active', page.dataset.step === step));
+        document.getElementById('page-state').textContent = step;
+        document.querySelector('[data-automation-id="progressBarActiveStep"]').textContent =
+          step === 'info' ? 'My Information' : step === 'experience' ? 'My Experience' : step === 'questions' ? 'Application Questions' : 'Voluntary Disclosures';
+      }
+      function bindDropdown(buttonId, menuId) {
+        const button = document.getElementById(buttonId);
+        const menu = document.getElementById(menuId);
+        button.addEventListener('click', () => {
+          menu.hidden = false;
+        });
+        menu.addEventListener('click', (event) => {
+          const option = event.target.closest('[role="option"]');
+          if (!option) return;
+          button.textContent = option.textContent;
+          button.dataset.selected = option.textContent;
+          menu.hidden = true;
+        });
+      }
+      bindDropdown('q-noncompete', 'menu-noncompete');
+      bindDropdown('q-auth', 'menu-auth');
+      bindDropdown('q-sponsor', 'menu-sponsor');
+      bindDropdown('q-relatives', 'menu-relatives');
+      document.getElementById('add-website').onclick = () => {
+        const websites = document.getElementById('websites');
+        if (!websites.querySelector('.website-url')) {
+          websites.innerHTML = '<label for="website-url-1">URL</label><input id="website-url-1" class="website-url" />';
+        }
+        document.getElementById('website-adds').textContent = String(Number(document.getElementById('website-adds').textContent || '0') + 1);
+      };
+      document.getElementById('next-info').onclick = () => {
+        if (document.getElementById('last_name').value !== 'Lovelace') return;
+        if (document.getElementById('email').value !== 'ada.lovelace@example.com') return;
+        if (document.getElementById('city').value !== 'Kurnool') return;
+        show('experience');
+      };
+      document.getElementById('next-experience').onclick = () => {
+        const from = document.getElementById('from-month').value.padStart(2, '0') + '/' + document.getElementById('from-year').value;
+        const to = document.getElementById('to-month').value.padStart(2, '0') + '/' + document.getElementById('to-year').value;
+        if (document.querySelector('.location').value !== 'Hyderabad, Telangana, India') return;
+        if (from !== '05/2025' || to !== '09/2025') return;
+        if (document.getElementById('currently-working').checked) return;
+        if (document.querySelector('.description').value !== preferred) return;
+        if (!['B.Tech', 'Bachelor of Technology'].includes(document.querySelector('.degree').value)) return;
+        if (document.querySelector('.major').value !== 'Computer Science') return;
+        if (!(document.querySelector('.website-url')?.value || '').includes('https://portfolio.example/ada')) return;
+        if (document.getElementById('resume-name').textContent !== 'ada_lovelace.pdf') return;
+        if (document.getElementById('linkedin').value !== 'https://www.linkedin.com/in/adalovelace') return;
+        show('questions');
+      };
+      document.getElementById('next-questions').onclick = () => {
+        const answers = ['q-noncompete', 'q-auth', 'q-sponsor', 'q-relatives'].map((id) => document.getElementById(id).textContent);
+        if (answers.some((value) => value === 'Select One')) return;
+        if (document.getElementById('q-noncompete').textContent !== 'No') return;
+        if (document.getElementById('q-auth').textContent !== 'Yes') return;
+        if (document.getElementById('q-sponsor').textContent !== 'No') return;
+        if (document.getElementById('q-relatives').textContent !== 'No') return;
+        show('voluntary');
+      };
+    </script>
+  </body>
+</html>

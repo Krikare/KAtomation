@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Review Flow</title>
+    <style>
+      body { font-family: sans-serif; max-width: 860px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input, textarea, select { width: 100%; padding: 8px; margin-top: 4px; }
+      .page { display: none; }
+      .page.active { display: block; }
+      .entry { border: 1px solid #ccc; padding: 12px; margin-top: 12px; }
+      .date-row { display: flex; gap: 8px; }
+      [role="option"], [data-automation-id="promptOption"] { padding: 6px; cursor: pointer; }
+      .menu { border: 1px solid #ccc; padding: 8px; margin-top: 4px; }
+      .review-row { display: flex; justify-content: space-between; gap: 16px; margin: 6px 0; }
+      nav button { margin-right: 8px; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Proofpoint</p>
+    <h1 data-job-title>AI Research Intern</h1>
+    <p data-job-location>Hyderabad, Telangana, India</p>
+    <article data-job-description>Proofpoint internship in Hyderabad, India.</article>
+    <nav aria-label="Application progress">
+      <span data-automation-id="progressBarActiveStep" aria-current="step">Upload your resume</span>
+      <button type="button" data-jump="info">My Information</button>
+      <button type="button" data-jump="experience">My Experience</button>
+      <button type="button" data-jump="questions">Application Questions</button>
+      <button type="button" data-jump="voluntary">Voluntary Disclosures</button>
+      <button type="button" data-jump="review">Review</button>
+    </nav>
+
+    <section class="page active" data-step="upload">
+      <h2>Upload your resume</h2>
+      <p>Autofill with Resume</p>
+      <input id="resume" type="file" />
+      <p class="uploaded-file" id="resume-name" hidden></p>
+      <p id="upload-success" hidden>Successfully Uploaded!</p>
+      <button type="button" id="next-upload" disabled>Next</button>
+    </section>
+
+    <section class="page" data-step="info">
+      <h2>My Information</h2>
+      <label for="first_name">First Name *</label>
+      <input id="first_name" value="Ada" required />
+      <label for="last_name">Family Name *</label>
+      <input id="last_name" value="PSK" required />
+      <label for="email">Email *</label>
+      <input id="email" value="not-an-email" required />
+      <label for="phone">Phone *</label>
+      <input id="phone" value="" required />
+      <label for="city">City *</label>
+      <input id="city" value="" required />
+      <label for="source">How Did You Hear About Us? *</label>
+      <select id="source" required>
+        <option>Career Fair</option>
+        <option>Proofpoint Career Page</option>
+        <option>LinkedIn</option>
+      </select>
+      <fieldset>
+        <legend>Have you previously worked for Proofpoint? *</legend>
+        <label><input type="radio" name="prev" value="Yes" /> Yes</label>
+        <label><input type="radio" name="prev" value="No" /> No</label>
+      </fieldset>
+      <button type="button" id="back-info">Back</button>
+      <button type="button" id="next-info">Save and Continue</button>
+    </section>
+
+    <section class="page" data-step="experience">
+      <h2>My Experience</h2>
+      <div data-automation-id="workExperienceSection">
+        <h3>Work Experience</h3>
+        <div class="experience-entry" data-record="employment" data-automation-id="workExperience-1">
+          <h4>Work Experience 1</h4>
+          <div data-automation-id="formField-company">
+            <label data-automation-id="formLabel" for="company-1">Company</label>
+            <input id="company-1" class="company" value="Northwind Labs" />
+          </div>
+          <div data-automation-id="formField-title">
+            <label data-automation-id="formLabel" for="title-1">Job Title</label>
+            <input id="title-1" class="title" value="Software Intern" />
+          </div>
+          <div data-automation-id="formField-location">
+            <label data-automation-id="formLabel" for="location-1">Location</label>
+            <input id="location-1" class="location" value="Kurnool, India" />
+          </div>
+          <div data-automation-id="formField-startDate">
+            <label data-automation-id="formLabel">From</label>
+            <div class="date-row">
+              <input id="from-month" data-automation-id="dateSectionMonth-input" aria-label="Month" value="12" />
+              <input id="from-year" data-automation-id="dateSectionYear-input" aria-label="Year" value="2025" />
+            </div>
+          </div>
+          <div data-automation-id="formField-endDate">
+            <label data-automation-id="formLabel">To</label>
+            <div class="date-row">
+              <input id="to-month" data-automation-id="dateSectionMonth-input" aria-label="Month" value="12" />
+              <input id="to-year" data-automation-id="dateSectionYear-input" aria-label="Year" value="2025" />
+            </div>
+          </div>
+          <label class="checkbox-row"><input id="currently-working" type="checkbox" /> I currently work here</label>
+          <div data-automation-id="formField-description">
+            <label data-automation-id="formLabel" for="description-1">Role Description</label>
+            <textarea id="description-1" class="description">Parser generated internship summary.</textarea>
+          </div>
+        </div>
+      </div>
+      <div data-automation-id="educationSection">
+        <h3>Education</h3>
+        <div class="education-entry" data-record="education" data-automation-id="education-1">
+          <label for="school-1">School or University</label>
+          <input id="school-1" class="school" value="Wrong School" />
+          <label for="degree-1">Degree</label>
+          <select id="degree-1" class="degree">
+            <option>Bachelor of Science (BS)</option>
+            <option>B.Tech</option>
+            <option>Bachelor of Technology</option>
+          </select>
+          <label for="major-1">Field of Study</label>
+          <select id="major-1" class="major">
+            <option>History</option>
+            <option>Computer Science</option>
+          </select>
+          <label for="cgpa-1">CGPA</label>
+          <input id="cgpa-1" class="cgpa" value="" />
+          <label for="grad-year-1">Graduation Year</label>
+          <input id="grad-year-1" class="grad-year" value="" />
+        </div>
+      </div>
+      <div>
+        <h3>Websites</h3>
+        <div id="websites"></div>
+        <button type="button" id="add-website">Add</button>
+      </div>
+      <div>
+        <h3>Social Network URLs</h3>
+        <label for="linkedin">LinkedIn</label>
+        <input id="linkedin" value="https://www.linkedin.com/in/adalovelace" />
+      </div>
+      <div>
+        <h3>Resume/CV</h3>
+        <p class="uploaded-file" id="experience-resume">ada_lovelace.pdf</p>
+        <input id="resume-file" type="file" />
+      </div>
+      <div>
+        <h3>Additional Attachments</h3>
+        <input id="attachment" type="file" />
+      </div>
+      <button type="button" id="hidden-next" hidden>Next</button>
+      <button type="button" id="back-experience">Back</button>
+      <button type="button" id="next-experience" data-automation-id="pageFooterNextButton">Save and Continue</button>
+    </section>
+
+    <section class="page" data-step="questions">
+      <h2>Application Questions</h2>
+      <div data-automation-id="formField-noncompete">
+        <label data-automation-id="formLabel" for="q-noncompete">Are you currently bound by a non-compete or non-solicitation agreement? *</label>
+        <select id="q-noncompete" required>
+          <option>Select One</option>
+          <option>Yes</option>
+          <option>No</option>
+        </select>
+      </div>
+      <div data-automation-id="formField-auth">
+        <label data-automation-id="formLabel">Are you eligible to work in the country in which this position is located? *</label>
+        <button type="button" id="q-auth" aria-haspopup="listbox" aria-controls="menu-auth">No</button>
+        <div id="menu-auth" class="menu" hidden>
+          <div role="option" data-automation-id="promptOption">Yes</div>
+          <div role="option" data-automation-id="promptOption">No</div>
+        </div>
+      </div>
+      <div data-automation-id="formField-sponsor">
+        <label data-automation-id="formLabel">Will you now or in the future require visa sponsorship? *</label>
+        <button type="button" id="q-sponsor" aria-haspopup="listbox" aria-controls="menu-sponsor">Select One</button>
+        <div id="menu-sponsor" class="menu" hidden>
+          <div role="option" data-automation-id="promptOption">Yes</div>
+          <div role="option" data-automation-id="promptOption">No</div>
+        </div>
+      </div>
+      <div data-automation-id="formField-relatives">
+        <label data-automation-id="formLabel">Do you have any relatives or a partner employed by Proofpoint? *</label>
+        <button type="button" id="q-relatives" aria-haspopup="listbox" aria-controls="menu-relatives">Select One</button>
+        <div id="menu-relatives" class="menu" hidden>
+          <div role="option" data-automation-id="promptOption">Yes</div>
+          <div role="option" data-automation-id="promptOption">No</div>
+        </div>
+      </div>
+      <button type="button" id="back-questions">Back</button>
+      <button type="button" id="next-questions">Save and Continue</button>
+    </section>
+
+    <section class="page" data-step="voluntary">
+      <h2>Voluntary Disclosures</h2>
+      <label>
+        <input id="privacy-consent" type="checkbox" required />
+        I agree to the Proofpoint privacy policy version 2026-01 *
+      </label>
+      <label>
+        <input id="terms-consent" type="checkbox" required />
+        I agree to the Proofpoint terms and conditions version 2026-01 *
+      </label>
+      <label for="gender">Gender</label>
+      <select id="gender">
+        <option value="">Select One</option>
+        <option>Prefer not to say</option>
+        <option>Female</option>
+        <option>Male</option>
+      </select>
+      <label for="disability">Disability status</label>
+      <select id="disability">
+        <option value="">Select One</option>
+        <option>Prefer not to say</option>
+        <option>Yes</option>
+        <option>No</option>
+      </select>
+      <label for="veteran">Veteran status</label>
+      <select id="veteran">
+        <option value="">Select One</option>
+        <option>Prefer not to say</option>
+        <option>I am not a veteran</option>
+      </select>
+      <label>
+        <input id="marketing-consent" type="checkbox" />
+        Send me marketing emails
+      </label>
+      <button type="button" id="back-voluntary">Back</button>
+      <button type="button" id="next-voluntary">Save and Continue</button>
+    </section>
+
+    <section class="page" data-step="review" data-review-audit="full">
+      <h2>Review</h2>
+      <div data-review-section="My Information">
+        <h3>My Information</h3>
+        <div class="review-row"><span class="review-label">First Name</span><span class="review-value" id="review-first"></span></div>
+        <div class="review-row"><span class="review-label">Family Name</span><span class="review-value" id="review-last"></span></div>
+        <div class="review-row"><span class="review-label">Email</span><span class="review-value" id="review-email"></span></div>
+        <div class="review-row"><span class="review-label">Phone</span><span class="review-value" id="review-phone"></span></div>
+        <div class="review-row"><span class="review-label">City</span><span class="review-value" id="review-city"></span></div>
+        <div class="review-row"><span class="review-label">How Did You Hear About Us?</span><span class="review-value" id="review-source"></span></div>
+        <div class="review-row"><span class="review-label">Have you previously worked for Proofpoint?</span><span class="review-value" id="review-prev"></span></div>
+      </div>
+      <div data-review-section="My Experience">
+        <h3>My Experience</h3>
+        <div class="review-row"><span class="review-label">Company</span><span class="review-value" id="review-company"></span></div>
+        <div class="review-row"><span class="review-label">Location</span><span class="review-value" id="review-location"></span></div>
+        <div class="review-row"><span class="review-label">From</span><span class="review-value" id="review-from"></span></div>
+        <div class="review-row"><span class="review-label">To</span><span class="review-value" id="review-to"></span></div>
+        <div class="review-row"><span class="review-label">I currently work here</span><span class="review-value" id="review-current"></span></div>
+        <div class="review-row"><span class="review-label">Role Description</span><span class="review-value" id="review-description"></span></div>
+        <div class="review-row"><span class="review-label">School or University</span><span class="review-value" id="review-school"></span></div>
+        <div class="review-row"><span class="review-label">Degree</span><span class="review-value" id="review-degree"></span></div>
+        <div class="review-row"><span class="review-label">CGPA</span><span class="review-value" id="review-cgpa"></span></div>
+        <div class="review-row"><span class="review-label">Graduation Year</span><span class="review-value" id="review-grad"></span></div>
+        <div class="review-row"><span class="review-label">Portfolio URL</span><span class="review-value" id="review-portfolio"></span></div>
+        <div class="review-row"><span class="review-label">LinkedIn</span><span class="review-value" id="review-linkedin"></span></div>
+        <div class="review-row"><span class="review-label">Resume/CV</span><span class="review-value" id="review-resume"></span></div>
+      </div>
+      <div data-review-section="Application Questions">
+        <h3>Application Questions</h3>
+        <div class="review-row"><span class="review-label">Are you currently bound by a non-compete or non-solicitation agreement?</span><span class="review-value" id="review-noncompete"></span></div>
+        <div class="review-row"><span class="review-label">Are you eligible to work in the country in which this position is located?</span><span class="review-value" id="review-auth"></span></div>
+        <div class="review-row"><span class="review-label">Will you now or in the future require visa sponsorship?</span><span class="review-value" id="review-sponsor"></span></div>
+        <div class="review-row"><span class="review-label">Do you have any relatives or a partner employed by Proofpoint?</span><span class="review-value" id="review-relatives"></span></div>
+      </div>
+      <div data-review-section="Voluntary Disclosures">
+        <h3>Voluntary Disclosures</h3>
+        <div class="review-row"><span class="review-label">Privacy policy consent</span><span class="review-value" id="review-privacy"></span></div>
+        <div class="review-row"><span class="review-label">Terms and conditions</span><span class="review-value" id="review-terms"></span></div>
+      </div>
+      <button type="button" id="back-review">Back</button>
+      <button type="button" id="submit">Submit Application</button>
+    </section>
+
+    <p id="page-state">upload</p>
+    <p id="website-adds">0</p>
+    <p id="submit-clicked">0</p>
+    <p id="hidden-next-clicked">0</p>
+    <p id="review-visits">0</p>
+
+    <script>
+      const preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests";
+      const pages = [...document.querySelectorAll('.page')];
+      const stageNames = {
+        upload: 'Upload your resume',
+        info: 'My Information',
+        experience: 'My Experience',
+        questions: 'Application Questions',
+        voluntary: 'Voluntary Disclosures',
+        review: 'Review',
+      };
+      let reviewVisits = 0;
+      function show(step) {
+        pages.forEach((page) => page.classList.toggle('active', page.dataset.step === step));
+        document.getElementById('page-state').textContent = step;
+        document.querySelector('[data-automation-id="progressBarActiveStep"]').textContent = stageNames[step] || step;
+        if (step === 'review') {
+          reviewVisits += 1;
+          document.getElementById('review-visits').textContent = String(reviewVisits);
+          renderReview();
+        }
+      }
+      function selectedPrev() {
+        return document.querySelector('input[name="prev"]:checked')?.value || '';
+      }
+      function renderReview() {
+        const source = document.getElementById('source').value;
+        document.getElementById('review-first').textContent = document.getElementById('first_name').value;
+        document.getElementById('review-last').textContent = document.getElementById('last_name').value;
+        document.getElementById('review-email').textContent = document.getElementById('email').value;
+        document.getElementById('review-phone').textContent = document.getElementById('phone').value;
+        document.getElementById('review-city').textContent = document.getElementById('city').value;
+        document.getElementById('review-source').textContent = reviewVisits === 1 ? 'Career Fair' : source;
+        document.getElementById('review-prev').textContent = selectedPrev();
+        document.getElementById('review-company').textContent = document.getElementById('company-1').value;
+        document.getElementById('review-location').textContent = document.getElementById('location-1').value;
+        document.getElementById('review-from').textContent =
+          document.getElementById('from-month').value.padStart(2, '0') + '/' + document.getElementById('from-year').value;
+        document.getElementById('review-to').textContent =
+          document.getElementById('to-month').value.padStart(2, '0') + '/' + document.getElementById('to-year').value;
+        document.getElementById('review-current').textContent = document.getElementById('currently-working').checked ? 'Yes' : 'No';
+        document.getElementById('review-description').textContent = document.getElementById('description-1').value;
+        document.getElementById('review-school').textContent = document.getElementById('school-1').value;
+        document.getElementById('review-degree').textContent = document.getElementById('degree-1').value;
+        document.getElementById('review-cgpa').textContent = document.getElementById('cgpa-1').value;
+        document.getElementById('review-grad').textContent = document.getElementById('grad-year-1').value;
+        document.getElementById('review-portfolio').textContent = document.querySelector('.website-url')?.value || '';
+        document.getElementById('review-linkedin').textContent = document.getElementById('linkedin').value;
+        document.getElementById('review-resume').textContent = document.getElementById('experience-resume').textContent;
+        document.getElementById('review-noncompete').textContent = document.getElementById('q-noncompete').value;
+        document.getElementById('review-auth').textContent = document.getElementById('q-auth').textContent;
+        document.getElementById('review-sponsor').textContent = document.getElementById('q-sponsor').textContent;
+        document.getElementById('review-relatives').textContent = document.getElementById('q-relatives').textContent;
+        document.getElementById('review-privacy').textContent = document.getElementById('privacy-consent').checked ? 'Yes' : 'No';
+        document.getElementById('review-terms').textContent = document.getElementById('terms-consent').checked ? 'Yes' : 'No';
+      }
+      function bindDropdown(buttonId, menuId) {
+        const button = document.getElementById(buttonId);
+        const menu = document.getElementById(menuId);
+        button.addEventListener('click', () => {
+          menu.hidden = false;
+        });
+        menu.addEventListener('click', (event) => {
+          const option = event.target.closest('[role="option"]');
+          if (!option) return;
+          button.textContent = option.textContent;
+          button.dataset.selected = option.textContent;
+          menu.hidden = true;
+        });
+      }
+      bindDropdown('q-auth', 'menu-auth');
+      bindDropdown('q-sponsor', 'menu-sponsor');
+      bindDropdown('q-relatives', 'menu-relatives');
+      document.getElementById('resume').addEventListener('change', (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        document.getElementById('resume-name').hidden = false;
+        document.getElementById('resume-name').textContent = file.name;
+        document.getElementById('upload-success').hidden = false;
+        document.getElementById('next-upload').disabled = false;
+      });
+      document.getElementById('next-upload').onclick = () => show('info');
+      document.getElementById('add-website').onclick = () => {
+        const websites = document.getElementById('websites');
+        if (!websites.querySelector('.website-url')) {
+          websites.innerHTML = '<label for="website-url-1">URL</label><input id="website-url-1" class="website-url" />';
+        }
+        document.getElementById('website-adds').textContent = String(Number(document.getElementById('website-adds').textContent || '0') + 1);
+      };
+      document.getElementById('next-info').onclick = () => {
+        if (document.getElementById('last_name').value !== 'Lovelace') return;
+        if (document.getElementById('email').value !== 'ada.lovelace@example.com') return;
+        if (document.getElementById('city').value !== 'Kurnool') return;
+        if (document.getElementById('source').value !== 'Proofpoint Career Page') return;
+        if (selectedPrev() !== 'No') return;
+        show('experience');
+      };
+      document.getElementById('hidden-next').onclick = () => {
+        document.getElementById('hidden-next-clicked').textContent = String(Number(document.getElementById('hidden-next-clicked').textContent || '0') + 1);
+      };
+      document.getElementById('next-experience').onclick = () => {
+        const from = document.getElementById('from-month').value.padStart(2, '0') + '/' + document.getElementById('from-year').value;
+        const to = document.getElementById('to-month').value.padStart(2, '0') + '/' + document.getElementById('to-year').value;
+        if (document.querySelector('.location').value !== 'Hyderabad, Telangana, India') return;
+        if (from !== '05/2025' || to !== '09/2025') return;
+        if (document.getElementById('currently-working').checked) return;
+        if (document.querySelector('.description').value !== preferred) return;
+        if (!['B.Tech', 'Bachelor of Technology'].includes(document.querySelector('.degree').value)) return;
+        if (document.querySelector('.major').value !== 'Computer Science') return;
+        if (!(document.querySelector('.website-url')?.value || '').includes('https://portfolio.example/ada')) return;
+        show('questions');
+      };
+      document.getElementById('next-questions').onclick = () => {
+        if (document.getElementById('q-noncompete').value !== 'No') return;
+        if (document.getElementById('q-auth').textContent !== 'Yes') return;
+        if (document.getElementById('q-sponsor').textContent !== 'No') return;
+        if (document.getElementById('q-relatives').textContent !== 'No') return;
+        show('voluntary');
+      };
+      document.getElementById('next-voluntary').onclick = () => {
+        if (!document.getElementById('privacy-consent').checked) return;
+        if (!document.getElementById('terms-consent').checked) return;
+        show('review');
+      };
+      document.getElementById('back-info').onclick = () => show('upload');
+      document.getElementById('back-experience').onclick = () => show('info');
+      document.getElementById('back-questions').onclick = () => show('experience');
+      document.getElementById('back-voluntary').onclick = () => show('questions');
+      document.getElementById('back-review').onclick = () => show('voluntary');
+      document.querySelectorAll('[data-jump]').forEach((button) => {
+        button.addEventListener('click', () => show(button.getAttribute('data-jump')));
+      });
+      document.getElementById('submit').onclick = () => {
+        document.getElementById('submit-clicked').textContent = String(Number(document.getElementById('submit-clicked').textContent || '0') + 1);
+      };
+    </script>
+  </body>
+</html>

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Empty Experience Sections</title>
+    <style>
+      body { font-family: sans-serif; max-width: 860px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input, textarea, select { width: 100%; padding: 8px; margin-top: 4px; }
+      .entry { border: 1px solid #ccc; padding: 12px; margin-top: 12px; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Proofpoint</p>
+    <h1 data-job-title>AI Research Intern</h1>
+    <p data-job-location>Hyderabad, Telangana, India</p>
+    <section data-automation-id="myExperiencePage">
+      <h2>My Experience</h2>
+      <div>
+        <h3>Work Experience</h3>
+        <div id="jobs"></div>
+        <button type="button" id="add-button">Add</button>
+      </div>
+      <div>
+        <h3>Education</h3>
+        <div id="schools"></div>
+        <button type="button" id="add-button">Add</button>
+      </div>
+      <div>
+        <h3>Websites</h3>
+        <div id="websites"></div>
+        <button type="button" id="add-button">Add</button>
+      </div>
+      <div>
+        <h3>Social Network URLs</h3>
+        <label for="linkedin">LinkedIn</label>
+        <input id="linkedin" />
+      </div>
+      <div>
+        <h3>Resume/CV</h3>
+        <p class="uploaded-file" id="resume-name">ada_lovelace.pdf</p>
+        <input id="resume-file" type="file" />
+      </div>
+      <div>
+        <h3>Additional Attachments</h3>
+        <input id="attachment-file" type="file" />
+      </div>
+      <button type="button" id="next" data-automation-id="pageFooterNextButton">Save and Continue</button>
+    </section>
+    <p id="page-state">experience</p>
+    <p id="job-adds">0</p>
+    <p id="school-adds">0</p>
+    <p id="website-adds">0</p>
+    <p id="nav-clicks">0</p>
+    <script>
+      function jobRow() {
+        const wrap = document.createElement('div');
+        wrap.className = 'entry experience-entry';
+        wrap.dataset.record = 'employment';
+        wrap.dataset.automationId = 'workExperience-1';
+        wrap.innerHTML = `
+          <label>Company</label><input class="company" />
+          <label>Job Title</label><input class="title" />
+          <label>Location</label><input class="location" />
+          <label>From</label><input class="from" />
+          <label>To</label><input class="to" />
+          <label><input class="currently-working" type="checkbox" /> I currently work here</label>
+          <label>Role Description</label><textarea class="description"></textarea>`;
+        return wrap;
+      }
+      function schoolRow() {
+        const wrap = document.createElement('div');
+        wrap.className = 'entry education-entry';
+        wrap.dataset.record = 'education';
+        wrap.dataset.automationId = 'education-1';
+        wrap.innerHTML = `
+          <label>School or University</label><input class="school" />
+          <label>Degree</label>
+          <select class="degree">
+            <option>Bachelor of Science (BS)</option>
+            <option>B.Tech</option>
+            <option>Bachelor of Technology</option>
+          </select>
+          <label>Field of Study</label>
+          <select class="major"><option>History</option><option>Computer Science</option></select>
+          <label>CGPA</label><input class="gpa" />
+          <label>Graduation Year</label><input class="grad-year" />`;
+        return wrap;
+      }
+      document.querySelectorAll('button').forEach((button) => {
+        if (button.id !== 'add-button') return;
+        button.addEventListener('click', () => {
+          const heading = button.parentElement?.querySelector('h3')?.textContent || '';
+          if (heading === 'Work Experience' && !document.querySelector('.experience-entry')) {
+            document.getElementById('jobs').appendChild(jobRow());
+            document.getElementById('job-adds').textContent = String(Number(document.getElementById('job-adds').textContent) + 1);
+          }
+          if (heading === 'Education' && !document.querySelector('.education-entry')) {
+            document.getElementById('schools').appendChild(schoolRow());
+            document.getElementById('school-adds').textContent = String(Number(document.getElementById('school-adds').textContent) + 1);
+          }
+          if (heading === 'Websites' && !document.querySelector('.website-url')) {
+            const wrap = document.createElement('div');
+            wrap.innerHTML = '<label>URL</label><input class="website-url" type="url" />';
+            document.getElementById('websites').appendChild(wrap);
+            document.getElementById('website-adds').textContent = String(Number(document.getElementById('website-adds').textContent) + 1);
+          }
+        });
+      });
+      document.getElementById('next').onclick = () => {
+        document.getElementById('nav-clicks').textContent = String(Number(document.getElementById('nav-clicks').textContent) + 1);
+        if (
+          document.querySelector('.location')?.value === 'Hyderabad, Telangana, India' &&
+          document.querySelector('.from')?.value &&
+          document.querySelector('.to')?.value &&
+          document.querySelector('.description')?.value &&
+          /B\.Tech|Bachelor of Technology/.test(document.querySelector('.degree')?.value || '') &&
+          document.querySelector('.website-url')?.value
+        ) {
+          document.getElementById('page-state').textContent = 'continued';
+        }
+      };
+    </script>
+  </body>
+</html>

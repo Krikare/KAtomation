@@ -207,4 +207,35 @@ describe('universal field interaction dispatcher', () => {
     expect(await interactWithControl(document, source, 'Company Careers Site')).toBe(true);
     expect(source.dataset.selected).toBe('Careers Website');
   });
+
+  it('does not select Career Fair when the verified source is Company Careers Site', async () => {
+    document.body.innerHTML = `
+      <label for="source">How Did You Hear About Us?</label>
+      <select id="source">
+        <option>Career Fair</option>
+        <option>Proofpoint Career Page</option>
+        <option>LinkedIn</option>
+      </select>
+    `;
+    const source = document.getElementById('source') as HTMLSelectElement;
+    expect(await interactWithControl(document, source, 'Company Careers Site')).toBe(true);
+    expect(source.value).toBe('Proofpoint Career Page');
+  });
+
+  it('selects B.Tech instead of a preselected Bachelor of Science option', async () => {
+    document.body.innerHTML = `
+      <label for="degree">Degree</label>
+      <select id="degree">
+        <option>Bachelor of Science (BS)</option>
+        <option>B.Tech</option>
+        <option>Bachelor of Technology</option>
+        <option>Bachelor of Engineering</option>
+        <option>Bachelor's Degree</option>
+      </select>
+    `;
+    const degree = document.getElementById('degree') as HTMLSelectElement;
+    expect(degree.value).toBe('Bachelor of Science (BS)');
+    expect(await interactWithControl(document, degree, 'B.Tech')).toBe(true);
+    expect(degree.value).toBe('B.Tech');
+  });
 });

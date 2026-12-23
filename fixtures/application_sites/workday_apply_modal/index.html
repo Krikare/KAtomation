@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Proofpoint — AI Research Intern</title>
+  </head>
+  <body>
+    <p data-company>Proofpoint</p>
+    <h1 data-job-title>AI Research Intern</h1>
+    <article data-job-description>Proofpoint is hiring an AI Research Intern in Hyderabad.</article>
+    <button type="button" id="apply" data-automation-id="adventureButton">Apply</button>
+    <div id="modal" hidden role="dialog" aria-label="Start Your Application">
+      <h2>Start Your Application</h2>
+      <button type="button">Autofill with Resume</button>
+      <button type="button" data-automation-id="applyManually">Apply Manually</button>
+      <button type="button">Use My Last Application</button>
+    </div>
+    <p id="page-state">posting</p>
+    <script>
+      document.getElementById('apply').onclick = () => {
+        document.getElementById('modal').hidden = false;
+        document.getElementById('page-state').textContent = 'choice';
+      };
+    </script>
+  </body>
+</html>

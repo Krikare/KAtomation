@@ -39,7 +39,7 @@ def parse_partial_date(value: str, *, end: bool = False) -> date | None:
     if not text:
         return None
     if re.search(r"present|current|now", text, re.I):
-        return date.today()
+        return None
     iso = re.match(r"^(\d{4})-(\d{2})(?:-(\d{2}))?$", text)
     if iso:
         year = int(iso.group(1))
@@ -95,4 +95,6 @@ def detect_date_format(question: str, field_type: str) -> str:
         return "YYYY-MM-DD"
     if "year" in q and "month" not in q:
         return "YYYY"
-    return "YYYY-MM"
+    if re.search(r"\b(from|to|start date|end date|start month|end month)\b", q):
+        return "MM/YYYY"
+    return "MM/YYYY"

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Loading Race</title>
+    <style>
+      body { font-family: sans-serif; max-width: 760px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input { width: 100%; padding: 8px; margin-top: 4px; }
+    </style>
+  </head>
+  <body>
+    <div id="loading" data-automation-id="loadingSpinner" role="progressbar" aria-busy="true">Loading application</div>
+    <div id="app" hidden>
+      <p data-company>Proofpoint</p>
+      <h1 data-job-title>AI Research Intern</h1>
+      <nav aria-label="Application progress">
+        <span data-automation-id="progressBarActiveStep" aria-current="step">My Information</span>
+        <span>My Experience</span>
+        <span>Review</span>
+      </nav>
+      <section data-automation-id="contactInformationPage">
+        <h2>My Information</h2>
+        <label for="first_name">First Name *</label>
+        <input id="first_name" />
+        <label for="last_name">Family Name *</label>
+        <input id="last_name" />
+        <label for="email">Email *</label>
+        <input id="email" type="email" />
+        <label for="city">City *</label>
+        <input id="city" />
+        <button type="button" id="next" data-automation-id="pageFooterNextButton">Save and Continue</button>
+      </section>
+    </div>
+    <p id="page-state">loading</p>
+    <script>
+      setTimeout(() => {
+        document.getElementById('loading').remove();
+        document.getElementById('app').hidden = false;
+        document.getElementById('page-state').textContent = 'info';
+      }, 7000);
+    </script>
+  </body>
+</html>

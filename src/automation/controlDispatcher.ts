@@ -1,3 +1,6 @@
+import { fillDateControl, isDateWidget, readMonthYear } from './dateFill';
+import { degreeMatches, looksLikeDegree, matchDegreeOption } from './degreeMatch';
+
 export type ControlKind =
   | 'text'
   | 'select'
@@ -23,6 +26,25 @@ const SOURCE_EQUIVALENTS = [
   'career portal',
   'company career site',
 ];
+
+function isCareerFairOption(value: string): boolean {
+  return /\b(career fair|job fair|campus fair|university fair|recruiting event|career event)\b/i.test(value);
+}
+
+function isCareersSiteOption(value: string): boolean {
+  const text = value.trim().toLowerCase();
+  if (!text || isCareerFairOption(text)) {
+    return false;
+  }
+  if (SOURCE_EQUIVALENTS.includes(text)) {
+    return true;
+  }
+  return (
+    /\b((company |corporate |employer )?(careers?|career) (site|website|page|portal)|company website|corporate website|employer website)\b/i.test(
+      text,
+    ) || /\b[\w.&-]+ career page\b/i.test(text)
+  );
+}
 
 const PLACEHOLDER =
   /^(select|select\.\.\.|select one|choose|choose\.\.\.|search|type to search|--|-|n\/a|0 items selected)?$/i;
@@ -80,9 +102,15 @@ export function sourceMatches(option: string, desired: string): boolean {
   if (left === right) {
     return true;
   }
-  const desiredIsSource = SOURCE_EQUIVALENTS.some((item) => right === item || right.includes(item));
-  if (desiredIsSource && SOURCE_EQUIVALENTS.some((item) => left === item || left.includes(item))) {
-    return true;
+  const desiredIsSource = isCareersSiteOption(right) || SOURCE_EQUIVALENTS.some((item) => right === item);
+  if (desiredIsSource) {
+    if (/^(company website|corporate website|employer website|website|job board|social media|other|source|job sites)$/i.test(left)) {
+      return false;
+    }
+    return isCareersSiteOption(left);
+  }
+  if (isCareerFairOption(left) || isCareerFairOption(right)) {
+    return left === right;
   }
   if (right === 'yes' || right === 'true') {
     return left === 'yes' || left.startsWith('yes');
@@ -95,6 +123,9 @@ export function sourceMatches(option: string, desired: string): boolean {
   }
   if (right.includes('+91') || right === '91' || right.includes('india')) {
     return left.includes('+91') || left.includes('india') || left === '91';
+  }
+  if (looksLikeDegree(left) || looksLikeDegree(right)) {
+    return degreeMatches(option, desired) || degreeMatches(desired, option);
   }
   return left.includes(right) || right.includes(left);
 }
@@ -138,6 +169,9 @@ export function detectControlKind(el: Element): ControlKind {
     return 'checkbox';
   }
   if (el instanceof HTMLInputElement && (el.type === 'date' || el.type === 'month')) {
+    return 'date';
+  }
+  if (isDateWidget(el)) {
     return 'date';
   }
 
@@ -191,25 +225,46 @@ export function detectControlKind(el: Element): ControlKind {
   return 'unknown';
 }
 
-function optionNodes(doc: Document): HTMLElement[] {
+function optionNodes(doc: Document, control?: Element): HTMLElement[] {
+  const roots: Array<Document | Element> = [];
+  if (control) {
+    const list = nearbyListbox(control);
+    if (list) {
+      roots.push(list);
+    }
+    const owned = control.getAttribute('aria-controls') || control.getAttribute('aria-owns');
+    if (owned) {
+      const node = doc.getElementById(owned);
+      if (node) {
+        roots.push(node);
+      }
+    }
+  }
+  const scope = roots[0] || doc;
   return Array.from(
-    doc.querySelectorAll(
+    scope.querySelectorAll(
       '[role="option"], [role="treeitem"], [data-automation-id="promptOption"], [data-automation-id*="promptOption"], [data-automation-id="menuItem"], [role="listbox"] li, [role="menu"] [role="menuitem"], .select-option',
     ),
   ).filter(visible) as HTMLElement[];
 }
 
-async function waitForOptions(doc: Document, timeoutMs = 1600, previous: string[] = []): Promise<HTMLElement[]> {
+async function waitForOptions(
+  doc: Document,
+  timeoutMs = 1600,
+  previous: string[] = [],
+  control?: Element,
+): Promise<HTMLElement[]> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const options = optionNodes(doc);
+    const options = optionNodes(doc, control);
     const labels = options.map((opt) => optionLabel(opt));
     if (options.length > 0 && (previous.length === 0 || labels.some((label) => !previous.includes(label)))) {
       return options;
     }
     await new Promise((resolve) => setTimeout(resolve, 40));
   }
-  return optionNodes(doc);
+  const scoped = optionNodes(doc, control);
+  return scoped.length > 0 ? scoped : optionNodes(doc);
 }
 
 function optionLabel(el: Element): string {
@@ -275,8 +330,15 @@ function valueAccepted(el: Element, desired: string): boolean {
 
 async function fillNativeSelect(select: HTMLSelectElement, value: string): Promise<boolean> {
   const options = Array.from(select.options);
+  const degreeChoice = looksLikeDegree(value)
+    ? matchDegreeOption(
+        value,
+        options.map((opt) => opt.text.trim()).filter(Boolean),
+      )
+    : null;
   const match =
     options.find((opt) => opt.text.trim() === value || opt.value === value) ||
+    (degreeChoice ? options.find((opt) => opt.text.trim() === degreeChoice) : undefined) ||
     options.find((opt) => sourceMatches(opt.text, value) || sourceMatches(opt.value, value));
   if (!match) {
     return false;
@@ -363,8 +425,11 @@ async function fillMultiSelect(select: HTMLSelectElement, value: string): Promis
 }
 
 function pickOption(options: HTMLElement[], value: string, allowCategory = false): HTMLElement | undefined {
+  const labels = options.map((opt) => optionLabel(opt));
+  const degreeChoice = looksLikeDegree(value) ? matchDegreeOption(value, labels) : null;
   return (
     options.find((opt) => optionLabel(opt).toLowerCase() === value.toLowerCase()) ||
+    (degreeChoice ? options.find((opt) => optionLabel(opt) === degreeChoice) : undefined) ||
     options.find((opt) => (allowCategory || !isCategoryOption(opt)) && sourceMatches(optionLabel(opt), value))
   );
 }
@@ -372,18 +437,18 @@ function pickOption(options: HTMLElement[], value: string, allowCategory = false
 async function fillDropdown(doc: Document, el: Element, value: string, searchable: boolean): Promise<boolean> {
   const control = el as HTMLElement;
   control.click();
-  let options = await waitForOptions(doc);
+  let options = await waitForOptions(doc, 1600, [], control);
 
   if (searchable && el instanceof HTMLInputElement && !el.readOnly) {
     setNativeValue(el, value);
     await new Promise((resolve) => setTimeout(resolve, 80));
-    const filtered = await waitForOptions(doc, 800);
+    const filtered = await waitForOptions(doc, 800, [], control);
     if (filtered.length > 0 && pickOption(filtered, value)) {
       options = filtered;
     } else if (filtered.length === 0 || !pickOption(filtered, value)) {
       setNativeValue(el, '');
       await new Promise((resolve) => setTimeout(resolve, 80));
-      const resetOptions = await waitForOptions(doc, 600);
+      const resetOptions = await waitForOptions(doc, 600, [], control);
       if (resetOptions.length > 0) {
         options = resetOptions;
       } else if (filtered.length > 0) {
@@ -398,9 +463,9 @@ async function fillDropdown(doc: Document, el: Element, value: string, searchabl
       (opt) => isCategoryOption(opt) || /website|career|company|corporate|portal/.test(optionLabel(opt).toLowerCase()),
     );
     for (const category of categories) {
-      const before = optionNodes(doc).map((opt) => optionLabel(opt));
+      const before = optionNodes(doc, control).map((opt) => optionLabel(opt));
       category.click();
-      const nested = await waitForOptions(doc, 900, before);
+      const nested = await waitForOptions(doc, 900, before, control);
       match =
         pickOption(nested, value) ||
         nested.find((opt) => sourceMatches(optionLabel(opt), value) && !isCategoryOption(opt));
@@ -422,7 +487,7 @@ async function fillDropdown(doc: Document, el: Element, value: string, searchabl
     el.dataset.selected = optionText;
   }
   const selected = readControlValue(control) || selectedValue(control);
-  const listOpen = optionNodes(doc).length > 0 && control.getAttribute('aria-expanded') === 'true';
+  const listOpen = optionNodes(doc, control).length > 0 && control.getAttribute('aria-expanded') === 'true';
   if (listOpen && !valueAccepted(control, optionText) && !valueAccepted(control, value)) {
     return false;
   }
@@ -450,9 +515,8 @@ export async function interactWithControl(doc: Document, el: Element, value: str
   if (kind === 'checkbox') {
     return fillCheckbox(el, value);
   }
-  if (kind === 'date' && el instanceof HTMLInputElement) {
-    setNativeValue(el, value);
-    return el.value === value;
+  if (kind === 'date') {
+    return fillDateControl(el, value);
   }
   if (kind === 'custom-dropdown' || kind === 'hierarchical-dropdown' || kind === 'searchable-dropdown') {
     const searchable = kind === 'searchable-dropdown' || (el instanceof HTMLInputElement && !el.readOnly);
@@ -462,6 +526,9 @@ export async function interactWithControl(doc: Document, el: Element, value: str
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
       if (el.readOnly || el.disabled) {
         return Boolean(el.value);
+      }
+      if (isDateWidget(el) || /^\d{1,2}\/\d{4}$/.test(value) || /^\d{4}-\d{2}$/.test(value)) {
+        return fillDateControl(el, value);
       }
       setNativeValue(el, value);
       return el.value === value;
@@ -489,6 +556,9 @@ export function readControlValue(el: Element): string {
   }
   if (kind === 'select' || kind === 'multiselect') {
     return selectedValue(el);
+  }
+  if (kind === 'date') {
+    return readMonthYear(el);
   }
   if (kind === 'custom-dropdown' || kind === 'searchable-dropdown' || kind === 'hierarchical-dropdown') {
     const promptValue = workdayPromptSelection(el);

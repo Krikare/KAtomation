@@ -77,14 +77,34 @@ class ProfessionalLinks(BaseModel):
     twitter_url: str = ""
 
 
+class ScreeningPreferences(BaseModel):
+    non_compete: YesNo = ""
+    non_solicitation: YesNo = ""
+    conflict_of_interest: YesNo = ""
+    relatives_at_company: YesNo = ""
+    work_authorization_by_country: dict[str, YesNo] = Field(default_factory=dict)
+    sponsorship_by_country: dict[str, YesNo] = Field(default_factory=dict)
+    relatives_by_employer: dict[str, YesNo] = Field(default_factory=dict)
+
+
 class ApplicationPreferences(BaseModel):
     career_status: str = ""
     previously_worked_for_employer: YesNo = ""
     former_employee: YesNo = ""
+    employee_referral: YesNo = "no"
     preferred_job_source: str = ""
     phone_device_type: str = ""
     phone_extension: str = ""
+    marketing_consent: YesNo = ""
     manual_overrides: dict[str, str] = Field(default_factory=dict)
+
+
+class PolicyConsent(BaseModel):
+    employer: str = ""
+    policy_version: str = ""
+    consent_type: str = ""
+    authorized: bool = False
+    confirmed_read: bool = False
 
 
 class WorkPreferences(BaseModel):
@@ -161,5 +181,7 @@ class UserProfile(BaseModel):
     open_ended: OpenEndedPreferences = Field(default_factory=OpenEndedPreferences)
     automation: AutomationPreferences = Field(default_factory=AutomationPreferences)
     application: ApplicationPreferences = Field(default_factory=ApplicationPreferences)
+    screening: ScreeningPreferences = Field(default_factory=ScreeningPreferences)
+    policy_consents: list[PolicyConsent] = Field(default_factory=list)
     approved_answers: list[ApprovedAnswer] = Field(default_factory=list)
     updated_at: str = ""

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Missing Resume</title>
+  </head>
+  <body>
+    <p data-company>Proofpoint</p>
+    <h1 data-job-title>AI Research Intern</h1>
+    <section data-automation-id="myExperiencePage">
+      <h2>My Experience</h2>
+      <div data-automation-id="workExperienceSection">
+        <h3>Work Experience</h3>
+        <div class="experience-entry" data-record="employment" data-automation-id="workExperience-1">
+          <label for="company">Company</label>
+          <input id="company" class="company" value="Northwind Labs" />
+          <label for="title">Job Title</label>
+          <input id="title" class="title" value="Software Intern" />
+        </div>
+      </div>
+      <div>
+        <h3>Resume/CV *</h3>
+        <div data-automation-id="file-upload-drop-zone">Drop your resume here</div>
+        <input id="resume-file" type="file" required />
+      </div>
+      <div>
+        <h3>Additional Attachments</h3>
+        <input id="attachment-file" type="file" />
+      </div>
+      <button type="button" id="next" data-automation-id="pageFooterNextButton">Save and Continue</button>
+    </section>
+    <p id="nav-clicks">0</p>
+    <p id="page-state">experience</p>
+    <script>
+      document.getElementById('next').onclick = () => {
+        document.getElementById('nav-clicks').textContent = String(Number(document.getElementById('nav-clicks').textContent) + 1);
+      };
+      document.getElementById('resume-file').addEventListener('change', () => {
+        const file = document.getElementById('resume-file').files?.[0];
+        if (!file) return;
+        const uploaded = document.createElement('p');
+        uploaded.className = 'uploaded-file';
+        uploaded.textContent = file.name;
+        document.getElementById('resume-file').before(uploaded);
+      });
+    </script>
+  </body>
+</html>

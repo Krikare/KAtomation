@@ -17,11 +17,19 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     ("notice_period_negotiable", re.compile(r"notice.{0,20}negotia")),
     ("relevant_work_experience", re.compile(r"relevant (work )?experience|experience related to this|experience in this field|years of experience relevant")),
     ("total_work_experience", re.compile(r"total (work |professional )?experience|total years of experience|overall experience|years of (work |professional )?experience")),
+    ("non_compete_agreement", re.compile(r"non[-\s]?compete|non[-\s]?solicitation|restrictive covenant")),
+    ("non_solicitation_agreement", re.compile(r"non[-\s]?solicitation")),
+    ("conflict_of_interest", re.compile(r"conflict of interest")),
+    ("relatives_at_company", re.compile(r"(relative|partner|spouse|family member).{0,40}(employ|work)|employed by .{0,40}(relative|partner)")),
+    ("employee_referral", re.compile(r"employee referral|referred by (an |a )?(employee|staff member)|were you referred|referral from an employee")),
     ("legally_authorized_to_work", re.compile(r"legally authori[sz]ed to work|legal authori[sz]ation to work")),
-    ("work_authorization", re.compile(r"authori[sz]ed to work|right to work|work authori[sz]ation")),
+    ("work_authorization", re.compile(r"authori[sz]ed to work|right to work|work authori[sz]ation|eligib(le|ility) to work|country in which this position")),
     ("require_sponsorship_now", re.compile(r"(currently|now|presently|at present).{0,30}sponsor|sponsor.{0,30}(now|currently|present)")),
     ("require_sponsorship_future", re.compile(r"(future|later).{0,30}sponsor|sponsor.{0,30}(future|later)")),
-    ("visa_sponsorship", re.compile(r"visa sponsorship|require sponsorship|need sponsorship")),
+    ("visa_sponsorship", re.compile(r"visa sponsorship|require sponsorship|need sponsorship|sponsorship for employment")),
+    ("consent_privacy", re.compile(r"privacy (policy|notice|statement)|consent to (the )?(processing|privacy)|agree to .{0,40}privacy")),
+    ("terms_agreement", re.compile(r"terms (and|&) conditions|terms of use|agree to the terms|i have read and agree")),
+    ("marketing_consent", re.compile(r"marketing (email|communication|consent)|receive (job )?alerts|promotional (email|communication)")),
     ("first_name", re.compile(r"^(legal\s+)?(first|given|fore)\s*name$|^(first|given)\s*name\b|forename")),
     ("middle_name", re.compile(r"^middle(\s+name|\s+initial)?$|^m\.?i\.?$")),
     ("last_name", re.compile(r"^(legal\s+)?(last|family)\s*name$|^surname$")),
@@ -42,6 +50,7 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     )),
     ("address_line_2", re.compile(r"address\s*(line)?\s*2|apartment|suite|unit number")),
     ("address", re.compile(r"^(street\s+)?address(\s+line\s*1)?$|mailing address|home address")),
+    ("preferred_location", re.compile(r"preferred (job |work )?location|desired (job |work )?location|location preference")),
     ("city", re.compile(r"^(city|town)(\s+of residence)?$")),
     ("state", re.compile(r"^(state|province)(\s*/\s*province)?$")),
     ("country", re.compile(r"^country(\s+of residence)?$")),
@@ -89,25 +98,69 @@ def match_rule(question: str, section_context: str = "") -> str | None:
     raw_question = normalize_text(question)
     if not text:
         return None
+    if re.search(r"non[-\s]?compete", question_only) and re.search(r"non[-\s]?solicitation", question_only):
+        return "non_compete_agreement"
+    if re.search(r"non[-\s]?solicitation", question_only):
+        return "non_solicitation_agreement"
+    if re.search(r"non[-\s]?compete", question_only):
+        return "non_compete_agreement"
+    if re.search(r"eligib(le|ility) to work|authori[sz]ed to work|right to work", question_only) and not re.search(
+        r"sponsor", question_only
+    ):
+        return "work_authorization"
+    if re.search(r"require .{0,20}sponsor|visa sponsorship|need sponsorship", question_only):
+        if re.search(r"future", question_only) and re.search(r"now|currently", question_only):
+            return "visa_sponsorship"
+        if re.search(r"future", question_only):
+            return "require_sponsorship_future"
+        return "visa_sponsorship"
+    if re.search(r"(relative|partner|spouse|family member).{0,40}(employ|work)", question_only):
+        return "relatives_at_company"
+    if re.search(r"employee referral|referred by (an |a )?employee|were you referred", question_only):
+        return "employee_referral"
+    if re.search(r"previously (been )?(worked|employed)|former employee|worked for (this|the) (company|employer)", question_only):
+        return "previously_employed_here"
     if question_only in {"name"} or text.endswith(" name"):
         if any(token in text for token in ("education", "university", "college", "institution", "school")):
             return "university" if "college" not in text else "college"
         if any(token in text for token in ("employ", "company", "employer", "work history")):
             return "current_company"
     section = normalize_text(section_context)
+    location_questions = {
+        "location",
+        "city",
+        "job location",
+        "work location",
+        "employment location",
+        "internship location",
+        "office location",
+    }
     if section:
+        if any(token in section for token in ("website", "websites", "online presence", "web address")):
+            if "linkedin" in question_only:
+                return "linkedin_url"
+            if "github" in question_only:
+                return "github_url"
+            if any(token in question_only for token in ("twitter", "facebook", "instagram", "social network", "social media")):
+                return None
+            if question_only in {"url", "website", "web address", "website url", "link", "portfolio", "portfolio url"} or "website" in question_only or question_only.endswith(" url"):
+                return "portfolio_url"
         if any(token in section for token in ("education", "school", "university")):
             if question_only in {"from", "start date", "start year", "from year"}:
                 return "education_start_date"
             if question_only in {"to", "end date", "end year", "to year"}:
                 return "education_end_date"
-        if any(token in section for token in ("experience", "employment", "work history", "work experience")):
-            if question_only in {"from", "start date", "start year", "from year"}:
+            if question_only in location_questions or question_only in {"education location", "school location"}:
+                return "education_location"
+        if any(token in section for token in ("experience", "employment", "work history", "work experience", "internship")):
+            if question_only in {"from", "start date", "start year", "from year", "start month"}:
                 return "employment_start_date"
-            if question_only in {"to", "end date", "end year", "to year"}:
+            if question_only in {"to", "end date", "end year", "to year", "end month"}:
                 return "employment_end_date"
-            if question_only in {"location"}:
-                return "current_location"
+            if question_only in {"i currently work here", "currently work here", "current job", "currently working"}:
+                return "currently_employed"
+            if question_only in location_questions:
+                return "employment_location"
     for category, pattern in RULES:
         if pattern.search(question_only) or pattern.search(raw_question):
             return category

@@ -24,7 +24,7 @@ import {
 } from '../storage/profileStorage';
 import { backendJson } from '../shared/backend';
 
-type TabKey = 'personal' | 'education' | 'employment' | 'links' | 'answers';
+type TabKey = 'personal' | 'education' | 'employment' | 'links' | 'screening' | 'answers';
 
 const PERSONAL_FIELD_KEYS: readonly (keyof PersonalInfo)[] = [
   'firstName',
@@ -426,6 +426,29 @@ function populateProfileForm(profile: UserProfile): void {
   renderEmploymentList();
 }
 
+function formatAnswerMap(value: unknown): string {
+  if (!value || typeof value !== 'object') {
+    return '';
+  }
+  return Object.entries(value as Record<string, string>)
+    .filter(([key, item]) => key && item)
+    .map(([key, item]) => `${key}: ${item}`)
+    .join('\n');
+}
+
+function parseAnswerMap(value: string): Record<string, string> {
+  const mapped: Record<string, string> = {};
+  for (const line of value.split('\n')) {
+    const [rawKey, ...rest] = line.split(':');
+    const key = (rawKey || '').trim();
+    const item = rest.join(':').trim().toLowerCase();
+    if (key && item) {
+      mapped[key] = item;
+    }
+  }
+  return mapped;
+}
+
 function setControlValue(id: string, value: unknown): void {
   if (typeof value !== 'string') {
     return;
@@ -442,6 +465,7 @@ function populateBackendProfileFields(raw: Record<string, unknown>): void {
   const demographics = (raw.demographics as Record<string, unknown> | undefined) ?? {};
   const application = (raw.application as Record<string, unknown> | undefined) ?? {};
   const openEnded = (raw.open_ended as Record<string, unknown> | undefined) ?? {};
+  const screening = (raw.screening as Record<string, unknown> | undefined) ?? {};
 
   setControlValue('phoneCountryCode', personal.phone_country_code);
   setControlValue('workAuthorized', preferences.work_authorized);
@@ -458,6 +482,24 @@ function populateBackendProfileFields(raw: Record<string, unknown>): void {
   setControlValue('phoneExtension', application.phone_extension);
   setControlValue('careerGoals', openEnded.career_goals);
   setControlValue('motivations', openEnded.motivations);
+  setControlValue('nonCompete', screening.non_compete);
+  setControlValue('nonSolicitation', screening.non_solicitation);
+  setControlValue('conflictOfInterest', screening.conflict_of_interest);
+  setControlValue('workAuthByCountry', formatAnswerMap(screening.work_authorization_by_country));
+  setControlValue('sponsorshipByCountry', formatAnswerMap(screening.sponsorship_by_country));
+  setControlValue('relativesByEmployer', formatAnswerMap(screening.relatives_by_employer));
+  setControlValue('employeeReferral', application.employee_referral || 'no');
+  const consents = Array.isArray(raw.policy_consents) ? (raw.policy_consents as Array<Record<string, unknown>>) : [];
+  setControlValue(
+    'policyConsents',
+    consents
+      .map((item) =>
+        [item.employer, item.consent_type, item.policy_version, item.authorized ? 'authorized' : '']
+          .map((part) => String(part || '').trim())
+          .join(' | '),
+      )
+      .join('\n'),
+  );
 
   const backendEducation = Array.isArray(raw.education) ? (raw.education as Array<Record<string, unknown>>) : [];
   if (backendEducation.length > 0) {
@@ -835,6 +877,7 @@ function setupTabs(): void {
       'education',
       'employment',
       'links',
+      'screening',
       'answers',
     ];
     for (const key of allPanels) {
@@ -1035,6 +1078,7 @@ async function initOptionsPage(): Promise<void> {
         const application = {
           ...((current.application as Record<string, unknown>) || {}),
           career_status: careerStatus,
+          employee_referral: (document.getElementById('employeeReferral') as HTMLSelectElement | null)?.value || 'no',
           previously_worked_for_employer: previouslyWorked,
           former_employee: formerEmployee,
           preferred_job_source: preferredJobSource,
@@ -1050,6 +1094,21 @@ async function initOptionsPage(): Promise<void> {
           career_goals: careerGoals,
           motivations,
         };
+        const screening = {
+          ...((current.screening as Record<string, unknown>) || {}),
+          non_compete: (document.getElementById('nonCompete') as HTMLSelectElement | null)?.value || '',
+          non_solicitation: (document.getElementById('nonSolicitation') as HTMLSelectElement | null)?.value || '',
+          conflict_of_interest: (document.getElementById('conflictOfInterest') as HTMLSelectElement | null)?.value || '',
+          work_authorization_by_country: parseAnswerMap(
+            (document.getElementById('workAuthByCountry') as HTMLTextAreaElement | null)?.value || '',
+          ),
+          sponsorship_by_country: parseAnswerMap(
+            (document.getElementById('sponsorshipByCountry') as HTMLTextAreaElement | null)?.value || '',
+          ),
+          relatives_by_employer: parseAnswerMap(
+            (document.getElementById('relativesByEmployer') as HTMLTextAreaElement | null)?.value || '',
+          ),
+        };
         await backendJson('/v1/profile', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -1063,6 +1122,21 @@ async function initOptionsPage(): Promise<void> {
             demographics,
             open_ended: openEnded,
             application,
+            screening,
+            policy_consents: ((document.getElementById('policyConsents') as HTMLTextAreaElement | null)?.value || '')
+              .split('\n')
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .map((line) => {
+                const [employer, consentType, policyVersion, flag] = line.split('|').map((part) => part.trim());
+                return {
+                  employer: employer || '',
+                  consent_type: consentType || '',
+                  policy_version: policyVersion || '',
+                  authorized: /^(authorized|yes|true)$/i.test(flag || ''),
+                  confirmed_read: /^(authorized|yes|true)$/i.test(flag || ''),
+                };
+              }),
           }),
         });
         setStatus('save-status', 'Profile saved locally and synced to the backend.', 'success');

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — My Experience</title>
+    <style>
+      body { font-family: sans-serif; max-width: 860px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input, textarea, select { width: 100%; padding: 8px; margin-top: 4px; }
+      .page { display: none; }
+      .page.active { display: block; }
+      .entry { border: 1px solid #ccc; padding: 12px; margin-top: 12px; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Northwind Labs</p>
+    <h1 data-job-title>Software Intern</h1>
+    <article data-job-description>Internship application for Hyderabad.</article>
+
+    <section class="page active" data-step="experience" data-automation-id="myExperiencePage">
+      <h2>My Experience</h2>
+
+      <div data-section="experience" data-automation-id="workExperienceSection">
+        <h3>Work Experience</h3>
+        <div class="entry experience-entry" data-record="employment" data-automation-id="workExperience-1">
+          <h4>Work Experience 1</h4>
+          <label for="company-1">Company</label>
+          <input id="company-1" class="company" value="Northwind Labs" />
+          <label for="title-1">Job Title</label>
+          <input id="title-1" class="title" value="Software Intern" />
+          <label for="location-1">Location</label>
+          <input id="location-1" class="location" value="Kurnool" />
+          <label for="from-1">From</label>
+          <input id="from-1" class="from" value="2024-01" />
+          <label for="to-1">To</label>
+          <input id="to-1" class="to" value="2024-06" />
+          <label for="description-1">Role Description</label>
+          <textarea id="description-1" class="description">Parser generated internship summary.</textarea>
+        </div>
+        <button type="button" id="add-job">Add</button>
+        <p id="job-adds" hidden>0</p>
+      </div>
+
+      <div data-section="education" data-automation-id="educationSection">
+        <h3>Education</h3>
+        <div class="entry education-entry" data-record="education" data-automation-id="education-1">
+          <h4>Education 1</h4>
+          <label for="school-1">School or University</label>
+          <input id="school-1" class="school" value="Wrong School" />
+          <label for="degree-1">Degree</label>
+          <select id="degree-1" class="degree">
+            <option>Bachelor of Science (BS)</option>
+            <option>Bachelor of Arts (BA)</option>
+            <option>B.Tech</option>
+            <option>Bachelor of Technology</option>
+            <option>Bachelor of Engineering</option>
+            <option>BE</option>
+            <option>Bachelor's Degree</option>
+          </select>
+          <label for="major-1">Field of Study</label>
+          <select id="major-1" class="major">
+            <option>History</option>
+            <option>Computer Science</option>
+            <option>Electronics</option>
+            <option>Mechanical Engineering</option>
+          </select>
+          <label for="gpa-1">CGPA</label>
+          <input id="gpa-1" class="gpa" value="2.0" />
+          <label for="edu-from-1">Start Year</label>
+          <input id="edu-from-1" class="edu-from" value="2016" />
+          <label for="edu-to-1">End Year</label>
+          <input id="edu-to-1" class="edu-to" value="2019" />
+          <label for="grad-status-1">Graduation Status</label>
+          <select id="grad-status-1" class="grad-status">
+            <option>Currently Enrolled</option>
+            <option>Graduated</option>
+            <option>Incomplete</option>
+          </select>
+        </div>
+        <button type="button" id="add-school">Add Education</button>
+        <p id="school-adds" hidden>0</p>
+      </div>
+
+      <div data-section="websites" data-automation-id="websiteSection">
+        <h3>Websites</h3>
+        <div id="websites"></div>
+        <button type="button" id="add-website">Add</button>
+      </div>
+
+      <div data-section="social">
+        <h3>Social Network URLs</h3>
+        <label for="linkedin">LinkedIn</label>
+        <input id="linkedin" />
+        <label for="github">GitHub</label>
+        <input id="github" />
+        <label for="twitter">Twitter</label>
+        <input id="twitter" />
+      </div>
+
+      <div data-section="resume">
+        <h3>Resume/CV</h3>
+        <p class="uploaded-file" id="resume-name">ada_lovelace.pdf</p>
+        <input id="resume-file" type="file" />
+      </div>
+
+      <div data-section="attachments">
+        <h3>Additional Attachments</h3>
+        <input id="attachment-file" type="file" />
+      </div>
+
+      <button type="button" id="next-experience">Save and Continue</button>
+    </section>
+
+    <section class="page" data-step="questions" data-automation-id="applicationQuestionsPage">
+      <h2>Application Questions</h2>
+      <p id="questions-ready">Application Questions</p>
+    </section>
+
+    <p id="page-state">experience</p>
+    <p id="website-adds">0</p>
+    <p id="rerender-count">0</p>
+    <p id="submit-clicked">0</p>
+
+    <script>
+      const preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests";
+      const pages = [...document.querySelectorAll('.page')];
+      function show(step) {
+        pages.forEach((page) => page.classList.toggle('active', page.dataset.step === step));
+        document.getElementById('page-state').textContent = step;
+      }
+      function websiteRow(value) {
+        const wrap = document.createElement('div');
+        wrap.className = 'entry website-entry';
+        wrap.dataset.record = 'website';
+        wrap.dataset.automationId = 'website-1';
+        wrap.innerHTML = '<label for="website-url-1">URL</label><input id="website-url-1" class="website-url" type="url" value="' + (value || '') + '" />';
+        return wrap;
+      }
+      document.getElementById('add-job').onclick = () => {
+        document.getElementById('job-adds').textContent = String(Number(document.getElementById('job-adds').textContent) + 1);
+      };
+      document.getElementById('add-school').onclick = () => {
+        document.getElementById('school-adds').textContent = String(Number(document.getElementById('school-adds').textContent) + 1);
+      };
+      document.getElementById('add-website').onclick = () => {
+        const websites = document.getElementById('websites');
+        if (!websites.querySelector('.website-url')) {
+          websites.appendChild(websiteRow(''));
+        }
+        document.getElementById('website-adds').textContent = String(Number(document.getElementById('website-adds').textContent || '0') + 1);
+      };
+      function snapshot() {
+        return {
+          company: document.querySelector('.company')?.value || '',
+          title: document.querySelector('.title')?.value || '',
+          location: document.querySelector('.location')?.value || '',
+          from: document.querySelector('.from')?.value || '',
+          to: document.querySelector('.to')?.value || '',
+          description: document.querySelector('.description')?.value || '',
+          school: document.querySelector('.school')?.value || '',
+          degree: document.querySelector('.degree')?.value || '',
+          major: document.querySelector('.major')?.value || '',
+          gpa: document.querySelector('.gpa')?.value || '',
+          eduFrom: document.querySelector('.edu-from')?.value || '',
+          eduTo: document.querySelector('.edu-to')?.value || '',
+          grad: document.querySelector('.grad-status')?.value || '',
+          website: document.querySelector('.website-url')?.value || '',
+          linkedin: document.getElementById('linkedin')?.value || '',
+          github: document.getElementById('github')?.value || '',
+          twitter: document.getElementById('twitter')?.value || '',
+        };
+      }
+      function restore(values) {
+        const set = (selector, value) => {
+          const el = document.querySelector(selector);
+          if (el) el.value = value;
+        };
+        set('.company', values.company);
+        set('.title', values.title);
+        set('.location', values.location);
+        set('.from', values.from);
+        set('.to', values.to);
+        set('.description', values.description);
+        set('.school', values.school);
+        set('.degree', values.degree);
+        set('.major', values.major);
+        set('.gpa', values.gpa);
+        set('.edu-from', values.eduFrom);
+        set('.edu-to', values.eduTo);
+        set('.grad-status', values.grad);
+        set('.website-url', values.website);
+        document.getElementById('linkedin').value = values.linkedin;
+        document.getElementById('github').value = values.github;
+        document.getElementById('twitter').value = values.twitter;
+      }
+      function maybeRerender() {
+        if (document.getElementById('rerender-count').textContent !== '0') {
+          return;
+        }
+        const values = snapshot();
+        const degreeOk = values.degree === 'B.Tech' || values.degree === 'Bachelor of Technology';
+        if (
+          values.location.includes('Hyderabad') &&
+          values.description === preferred &&
+          degreeOk &&
+          values.major === 'Computer Science' &&
+          values.website.includes('portfolio.example')
+        ) {
+          restore(values);
+          document.getElementById('rerender-count').textContent = '1';
+        }
+      }
+      document.body.addEventListener('change', maybeRerender);
+      document.body.addEventListener('input', maybeRerender);
+      document.getElementById('next-experience').onclick = () => {
+        maybeRerender();
+        const values = snapshot();
+        const degreeOk = values.degree === 'B.Tech' || values.degree === 'Bachelor of Technology';
+        if (values.location !== 'Hyderabad, Telangana, India') return;
+        if (values.description !== preferred) return;
+        if (!degreeOk) return;
+        if (values.school !== 'RGUKT Basar') return;
+        if (values.major !== 'Computer Science') return;
+        if (values.gpa !== '8.6') return;
+        if (values.eduFrom !== '2020' || values.eduTo !== '2024') return;
+        if (values.grad !== 'Graduated') return;
+        if (!values.website.includes('https://portfolio.example/ada')) return;
+        if (document.querySelectorAll('.website-url').length !== 1) return;
+        if (document.getElementById('resume-name').textContent !== 'ada_lovelace.pdf') return;
+        if (values.linkedin !== 'https://www.linkedin.com/in/adalovelace') return;
+        if (values.github !== 'https://github.com/adalovelace') return;
+        if (values.twitter) return;
+        show('questions');
+      };
+    </script>
+  </body>
+</html>

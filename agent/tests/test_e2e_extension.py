@@ -921,3 +921,1209 @@ def test_prefilled_data_reconciliation_and_experience_pages(tmp_path: Path) -> N
             assert evidence["page"] == "review"
     finally:
         _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_my_experience_reconciliation_and_application_questions(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests"
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={
+                **PROFILE,
+                "personal": {
+                    **PROFILE["personal"],
+                    "city": "Kurnool",
+                    "country": "India",
+                    "current_location": "Kurnool",
+                },
+                "employment": [
+                    {
+                        "id": "emp_1",
+                        "company": "Northwind Labs",
+                        "job_title": "Software Intern",
+                        "employment_type": "internship",
+                        "start_date": "2024-01",
+                        "end_date": "2024-06",
+                        "location": "Hyderabad, Telangana, India",
+                        "resume_description": "Parser generated internship summary.",
+                        "preferred_description": preferred,
+                    }
+                ],
+                "education": [
+                    {
+                        "id": "edu_1",
+                        "institution": "RGUKT Basar",
+                        "degree": "B.Tech",
+                        "specialization": "Computer Science",
+                        "start_date": "2020",
+                        "end_date": "2024",
+                        "graduation_year": "2024",
+                        "graduation_status": "Graduated",
+                        "cgpa": "8.6",
+                        "country": "India",
+                    }
+                ],
+                "links": {
+                    "linkedin_url": "https://www.linkedin.com/in/adalovelace",
+                    "github_url": "https://github.com/adalovelace",
+                    "portfolio_url": "https://portfolio.example/ada",
+                },
+                "automation": {"automatic_application": True, "automatic_submission": False},
+            },
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_experience/index.html")
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'questions'
+                  && document.querySelector('.location')?.value === 'Hyderabad, Telangana, India'
+                  && document.querySelector('.degree')?.value !== 'Bachelor of Science (BS)'
+                  && document.querySelector('.website-url')?.value.includes('portfolio.example')""",
+                timeout=35000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  location: document.querySelector('.location')?.value || '',
+                  description: document.querySelector('.description')?.value || '',
+                  degree: document.querySelector('.degree')?.value || '',
+                  major: document.querySelector('.major')?.value || '',
+                  school: document.querySelector('.school')?.value || '',
+                  gpa: document.querySelector('.gpa')?.value || '',
+                  eduFrom: document.querySelector('.edu-from')?.value || '',
+                  eduTo: document.querySelector('.edu-to')?.value || '',
+                  grad: document.querySelector('.grad-status')?.value || '',
+                  website: document.querySelector('.website-url')?.value || '',
+                  websiteCount: document.querySelectorAll('.website-url').length,
+                  websiteAdds: document.getElementById('website-adds')?.textContent || '0',
+                  jobs: document.querySelectorAll('.experience-entry').length,
+                  schools: document.querySelectorAll('.education-entry').length,
+                  jobAdds: document.getElementById('job-adds')?.textContent || '0',
+                  schoolAdds: document.getElementById('school-adds')?.textContent || '0',
+                  resume: document.getElementById('resume-name')?.textContent || '',
+                  linkedin: document.getElementById('linkedin')?.value || '',
+                  github: document.getElementById('github')?.value || '',
+                  twitter: document.getElementById('twitter')?.value || '',
+                  rerenders: document.getElementById('rerender-count')?.textContent || '0',
+                  page: document.getElementById('page-state')?.textContent || '',
+                  heading: document.querySelector('[data-step="questions"] h2')?.textContent || '',
+                  submitClicked: document.getElementById('submit-clicked')?.textContent || '0',
+                })"""
+            )
+            context.close()
+            assert evidence["location"] == "Hyderabad, Telangana, India"
+            assert evidence["location"] != "Kurnool"
+            assert evidence["description"] == preferred
+            assert evidence["degree"] in {"B.Tech", "Bachelor of Technology"}
+            assert evidence["major"] == "Computer Science"
+            assert evidence["school"] == "RGUKT Basar"
+            assert evidence["gpa"] == "8.6"
+            assert evidence["eduFrom"] == "2020"
+            assert evidence["eduTo"] == "2024"
+            assert evidence["grad"] == "Graduated"
+            assert "https://portfolio.example/ada" in evidence["website"]
+            assert evidence["websiteCount"] == 1
+            assert evidence["websiteAdds"] == "1"
+            assert evidence["jobs"] == 1
+            assert evidence["schools"] == 1
+            assert evidence["jobAdds"] == "0"
+            assert evidence["schoolAdds"] == "0"
+            assert evidence["resume"] == "ada_lovelace.pdf"
+            assert evidence["linkedin"] == "https://www.linkedin.com/in/adalovelace"
+            assert evidence["github"] == "https://github.com/adalovelace"
+            assert evidence["twitter"] == ""
+            assert evidence["rerenders"] == "1"
+            assert evidence["page"] == "questions"
+            assert evidence["heading"] == "Application Questions"
+            assert evidence["submitClicked"] == "0"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_full_flow_experience_questions_and_voluntary_disclosures(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests"
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={
+                **PROFILE,
+                "personal": {
+                    **PROFILE["personal"],
+                    "city": "Kurnool",
+                    "country": "India",
+                    "current_location": "Kurnool",
+                },
+                "employment": [
+                    {
+                        "id": "emp_1",
+                        "company": "Northwind Labs",
+                        "job_title": "Software Intern",
+                        "employment_type": "internship",
+                        "start_date": "2025-05",
+                        "end_date": "2025-09",
+                        "currently_working": False,
+                        "location": "Hyderabad, Telangana, India",
+                        "resume_description": "Parser generated internship summary.",
+                        "preferred_description": preferred,
+                    }
+                ],
+                "education": [
+                    {
+                        "id": "edu_1",
+                        "institution": "RGUKT Basar",
+                        "degree": "B.Tech",
+                        "specialization": "Computer Science",
+                    }
+                ],
+                "links": {
+                    "linkedin_url": "https://www.linkedin.com/in/adalovelace",
+                    "portfolio_url": "https://portfolio.example/ada",
+                },
+                "preferences": {"work_authorized": "yes", "sponsorship_required": "no"},
+                "screening": {
+                    "non_compete": "no",
+                    "non_solicitation": "no",
+                    "work_authorization_by_country": {"United States": "yes"},
+                    "sponsorship_by_country": {"United States": "no"},
+                    "relatives_by_employer": {"Proofpoint": "no"},
+                },
+                "automation": {"automatic_application": True, "automatic_submission": False},
+            },
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_full_flow/index.html")
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'voluntary'
+                  && document.getElementById('city')?.value === 'Kurnool'
+                  && document.querySelector('.location')?.value === 'Hyderabad, Telangana, India'""",
+                timeout=40000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  last: document.getElementById('last_name')?.value || '',
+                  email: document.getElementById('email')?.value || '',
+                  city: document.getElementById('city')?.value || '',
+                  location: document.querySelector('.location')?.value || '',
+                  from: (document.getElementById('from-month')?.value || '').padStart(2, '0') + '/' + (document.getElementById('from-year')?.value || ''),
+                  to: (document.getElementById('to-month')?.value || '').padStart(2, '0') + '/' + (document.getElementById('to-year')?.value || ''),
+                  description: document.querySelector('.description')?.value || '',
+                  degree: document.querySelector('.degree')?.value || '',
+                  website: document.querySelector('.website-url')?.value || '',
+                  websiteAdds: document.getElementById('website-adds')?.textContent || '0',
+                  resume: document.getElementById('resume-name')?.textContent || '',
+                  linkedin: document.getElementById('linkedin')?.value || '',
+                  noncompete: document.getElementById('q-noncompete')?.textContent || '',
+                  auth: document.getElementById('q-auth')?.textContent || '',
+                  sponsor: document.getElementById('q-sponsor')?.textContent || '',
+                  relatives: document.getElementById('q-relatives')?.textContent || '',
+                  page: document.getElementById('page-state')?.textContent || '',
+                  heading: document.querySelector('[data-step="voluntary"] h2')?.textContent || '',
+                  submitClicked: document.getElementById('submit-clicked')?.textContent || '0',
+                })"""
+            )
+            context.close()
+            assert evidence["last"] == "Lovelace"
+            assert evidence["email"] == "ada.lovelace@example.com"
+            assert evidence["city"] == "Kurnool"
+            assert evidence["location"] == "Hyderabad, Telangana, India"
+            assert evidence["from"] == "05/2025"
+            assert evidence["to"] == "09/2025"
+            assert evidence["description"] == preferred
+            assert evidence["degree"] in {"B.Tech", "Bachelor of Technology"}
+            assert "https://portfolio.example/ada" in evidence["website"]
+            assert evidence["websiteAdds"] == "1"
+            assert evidence["resume"] == "ada_lovelace.pdf"
+            assert evidence["linkedin"] == "https://www.linkedin.com/in/adalovelace"
+            assert evidence["noncompete"] == "No"
+            assert evidence["auth"] == "Yes"
+            assert evidence["sponsor"] == "No"
+            assert evidence["relatives"] == "No"
+            assert evidence["page"] == "voluntary"
+            assert evidence["heading"] == "Voluntary Disclosures"
+            assert evidence["submitClicked"] == "0"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_unknown_screening_answers_pause_safely(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests"
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={
+                **PROFILE,
+                "personal": {**PROFILE["personal"], "city": "Kurnool", "country": "India"},
+                "employment": [
+                    {
+                        "id": "emp_1",
+                        "company": "Northwind Labs",
+                        "job_title": "Software Intern",
+                        "employment_type": "internship",
+                        "start_date": "2025-05",
+                        "end_date": "2025-09",
+                        "currently_working": False,
+                        "location": "Hyderabad, Telangana, India",
+                        "preferred_description": preferred,
+                    }
+                ],
+                "education": [{"id": "edu_1", "institution": "RGUKT Basar", "degree": "B.Tech", "specialization": "Computer Science"}],
+                "links": {
+                    "linkedin_url": "https://www.linkedin.com/in/adalovelace",
+                    "portfolio_url": "https://portfolio.example/ada",
+                },
+                "preferences": {"work_authorized": "yes", "sponsorship_required": "no"},
+                "screening": {
+                    "non_compete": "no",
+                    "work_authorization_by_country": {"United States": "yes"},
+                    "sponsorship_by_country": {"United States": "no"},
+                },
+                "automation": {"automatic_application": True, "automatic_submission": False},
+            },
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_full_flow/index.html")
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'questions'""",
+                timeout=40000,
+            )
+            page.wait_for_timeout(2500)
+            evidence = page.evaluate(
+                """() => ({
+                  page: document.getElementById('page-state')?.textContent || '',
+                  relatives: document.getElementById('q-relatives')?.textContent || '',
+                })"""
+            )
+            context.close()
+            assert evidence["page"] == "questions"
+            assert evidence["relatives"] == "Select One"
+    finally:
+        _stop_servers(backend, site)
+
+
+def _review_flow_profile(*, authorize_consent: bool) -> dict:
+    preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests"
+    profile = {
+        **PROFILE,
+        "personal": {
+            **PROFILE["personal"],
+            "city": "Kurnool",
+            "country": "India",
+            "current_location": "Kurnool",
+        },
+        "employment": [
+            {
+                "id": "emp_1",
+                "company": "Northwind Labs",
+                "job_title": "Software Intern",
+                "employment_type": "internship",
+                "start_date": "2025-05",
+                "end_date": "2025-09",
+                "currently_working": False,
+                "location": "Hyderabad, Telangana, India",
+                "resume_description": "Parser generated internship summary.",
+                "preferred_description": preferred,
+            }
+        ],
+        "education": [
+            {
+                "id": "edu_1",
+                "institution": "RGUKT Basar",
+                "degree": "B.Tech",
+                "specialization": "Computer Science",
+                "cgpa": "8.5",
+                "graduation_year": "2026",
+            }
+        ],
+        "links": {
+            "linkedin_url": "https://www.linkedin.com/in/adalovelace",
+            "portfolio_url": "https://portfolio.example/ada",
+        },
+        "preferences": {"work_authorized": "yes", "sponsorship_required": "no"},
+        "application": {
+            "career_status": "fresher",
+            "previously_worked_for_employer": "no",
+            "former_employee": "no",
+            "employee_referral": "no",
+            "preferred_job_source": "Company Careers Site",
+            "phone_device_type": "Mobile",
+        },
+        "screening": {
+            "non_compete": "no",
+            "non_solicitation": "no",
+            "work_authorization_by_country": {"India": "yes"},
+            "sponsorship_by_country": {"India": "no"},
+            "relatives_by_employer": {"Proofpoint": "no"},
+        },
+        "automation": {"automatic_application": True, "automatic_submission": False},
+        "demographics": {"disclosure_preference": "prefer_not_to_say"},
+    }
+    if authorize_consent:
+        profile["policy_consents"] = [
+            {
+                "employer": "Proofpoint",
+                "policy_version": "2026-01",
+                "consent_type": "privacy",
+                "authorized": True,
+                "confirmed_read": True,
+            },
+            {
+                "employer": "Proofpoint",
+                "policy_version": "2026-01",
+                "consent_type": "terms",
+                "authorized": True,
+                "confirmed_read": True,
+            },
+        ]
+    return profile
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_full_review_audit_corrects_career_fair_and_stops_before_submit(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests"
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json=_review_flow_profile(authorize_consent=True),
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_review_flow/index.html")
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'upload'""",
+                timeout=10000,
+            )
+            page.set_input_files("#resume", str(RESUME))
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'review'
+                  && document.getElementById('review-source')?.textContent === 'Proofpoint Career Page'
+                  && Number(document.getElementById('review-visits')?.textContent || '0') >= 2
+                  && document.getElementById('q-noncompete')?.value === 'No'
+                  && document.getElementById('q-auth')?.textContent === 'Yes'
+                  && document.getElementById('q-sponsor')?.textContent === 'No'
+                  && document.getElementById('q-relatives')?.textContent === 'No'
+                  && document.getElementById('privacy-consent')?.checked === true
+                  && document.getElementById('terms-consent')?.checked === true""",
+                timeout=70000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  last: document.getElementById('last_name')?.value || '',
+                  email: document.getElementById('email')?.value || '',
+                  city: document.getElementById('city')?.value || '',
+                  source: document.getElementById('source')?.value || '',
+                  location: document.querySelector('.location')?.value || '',
+                  from: (document.getElementById('from-month')?.value || '').padStart(2, '0') + '/' + (document.getElementById('from-year')?.value || ''),
+                  to: (document.getElementById('to-month')?.value || '').padStart(2, '0') + '/' + (document.getElementById('to-year')?.value || ''),
+                  description: document.querySelector('.description')?.value || '',
+                  degree: document.querySelector('.degree')?.value || '',
+                  website: document.querySelector('.website-url')?.value || '',
+                  noncompete: document.getElementById('q-noncompete')?.value || '',
+                  auth: document.getElementById('q-auth')?.textContent || '',
+                  sponsor: document.getElementById('q-sponsor')?.textContent || '',
+                  relatives: document.getElementById('q-relatives')?.textContent || '',
+                  reviewSource: document.getElementById('review-source')?.textContent || '',
+                  reviewCity: document.getElementById('review-city')?.textContent || '',
+                  reviewLocation: document.getElementById('review-location')?.textContent || '',
+                  reviewLast: document.getElementById('review-last')?.textContent || '',
+                  page: document.getElementById('page-state')?.textContent || '',
+                  submitClicked: document.getElementById('submit-clicked')?.textContent || '0',
+                  hiddenNext: document.getElementById('hidden-next-clicked')?.textContent || '0',
+                  reviewVisits: document.getElementById('review-visits')?.textContent || '0',
+                })"""
+            )
+            context.close()
+            assert evidence["last"] == "Lovelace"
+            assert evidence["email"] == "ada.lovelace@example.com"
+            assert evidence["city"] == "Kurnool"
+            assert evidence["source"] == "Proofpoint Career Page"
+            assert evidence["location"] == "Hyderabad, Telangana, India"
+            assert evidence["from"] == "05/2025"
+            assert evidence["to"] == "09/2025"
+            assert evidence["description"] == preferred
+            assert evidence["degree"] in {"B.Tech", "Bachelor of Technology"}
+            assert "https://portfolio.example/ada" in evidence["website"]
+            assert evidence["noncompete"] == "No"
+            assert evidence["auth"] == "Yes"
+            assert evidence["sponsor"] == "No"
+            assert evidence["relatives"] == "No"
+            assert evidence["reviewSource"] == "Proofpoint Career Page"
+            assert evidence["reviewCity"] == "Kurnool"
+            assert evidence["reviewLocation"] == "Hyderabad, Telangana, India"
+            assert evidence["reviewLast"] == "Lovelace"
+            assert evidence["page"] == "review"
+            assert evidence["submitClicked"] == "0"
+            assert evidence["hiddenNext"] == "0"
+            assert int(evidence["reviewVisits"]) >= 2
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_unauthorized_voluntary_consent_pauses(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json=_review_flow_profile(authorize_consent=False),
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_review_flow/index.html")
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'upload'""",
+                timeout=10000,
+            )
+            page.set_input_files("#resume", str(RESUME))
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'voluntary'""",
+                timeout=70000,
+            )
+            page.wait_for_timeout(2500)
+            evidence = page.evaluate(
+                """() => ({
+                  page: document.getElementById('page-state')?.textContent || '',
+                  privacy: document.getElementById('privacy-consent')?.checked || false,
+                  terms: document.getElementById('terms-consent')?.checked || false,
+                  submitClicked: document.getElementById('submit-clicked')?.textContent || '0',
+                })"""
+            )
+            context.close()
+            assert evidence["page"] == "voluntary"
+            assert evidence["privacy"] is False
+            assert evidence["terms"] is False
+            assert evidence["submitClicked"] == "0"
+    finally:
+        _stop_servers(backend, site)
+
+
+def _live_progress_profile(*, automatic_application: bool) -> dict:
+    return {
+        **PROFILE,
+        "personal": {
+            **PROFILE["personal"],
+            "email": "ada.lovelace@example.com",
+            "last_name": "Lovelace",
+            "country": "India",
+        },
+        "application": {
+            "career_status": "fresher",
+            "previously_worked_for_employer": "no",
+            "former_employee": "no",
+            "preferred_job_source": "Company Careers Site",
+            "phone_device_type": "Mobile",
+            "phone_extension": "",
+        },
+        "automation": {"automatic_application": automatic_application, "automatic_submission": False},
+    }
+
+
+def _live_progress_values(page) -> dict:
+    return page.evaluate(
+        """() => ({
+          lastName: document.getElementById('legalNameSection_lastName')?.value || '',
+          email: document.getElementById('emailAddress--emailAddress')?.value || '',
+          device: document.querySelector('[data-automation-id="phone-device-type"]')?.textContent || '',
+          source: document.getElementById('source--source')?.dataset.selected || '',
+          previousNo: document.querySelector('input[name="previousWorker"][value="false"]')?.checked || false,
+          country: document.getElementById('country')?.value || '',
+          page: document.getElementById('page-state')?.textContent || '',
+          submitClicked: document.getElementById('submit-clicked')?.textContent || '0',
+          navClicks: document.getElementById('nav-clicks')?.textContent || '0',
+        })"""
+    )
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_live_progress_my_information_is_not_ready_to_submit(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json=_live_progress_profile(automatic_application=False),
+            timeout=10,
+        ).raise_for_status()
+        httpx.post(
+            "http://127.0.0.1:8765/v1/history",
+            headers=headers,
+            json={
+                "company_name": "Proofpoint",
+                "job_title": "AI Research Intern",
+                "job_url": "http://127.0.0.1:8766/workday_live_progress/index.html",
+                "status": "SUBMITTED",
+                "confirmation": "PRIOR-1",
+            },
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_live_progress/index.html")
+            page.wait_for_timeout(800)
+            sw = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+            ext_id = sw.url.split("/")[2]
+            popup = context.new_page()
+            popup.goto(f"chrome-extension://{ext_id}/popup/popup.html")
+            page.bring_to_front()
+            start = popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            assert start["ok"] is True
+            page.wait_for_function(
+                """() => document.getElementById('emailAddress--emailAddress')?.value === 'ada.lovelace@example.com'
+                  && document.getElementById('legalNameSection_lastName')?.value === 'Lovelace'
+                  && document.querySelector('[data-automation-id="phone-device-type"]')?.textContent === 'Mobile'
+                  && document.getElementById('source--source')?.dataset.selected === 'Careers Website'
+                  && document.querySelector('input[name="previousWorker"][value="false"]')?.checked === true""",
+                timeout=20000,
+            )
+            status = popup.evaluate("async () => chrome.runtime.sendMessage({type:'GET_AUTOMATION_STATUS'})")
+            evidence = _live_progress_values(page)
+            page.evaluate("() => window.showReview()")
+            page.wait_for_timeout(400)
+            page.evaluate("() => window.showInfo()")
+            page.bring_to_front()
+            restart = popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            assert restart["ok"] is True
+            page.wait_for_function(
+                """() => document.getElementById('legalNameSection_lastName')?.value === 'Lovelace'
+                  && document.getElementById('emailAddress--emailAddress')?.value === 'ada.lovelace@example.com'""",
+                timeout=15000,
+            )
+            after_back = popup.evaluate("async () => chrome.runtime.sendMessage({type:'GET_AUTOMATION_STATUS'})")
+            page.reload()
+            page.wait_for_timeout(800)
+            page.bring_to_front()
+            reload_start = popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            assert reload_start["ok"] is True
+            page.wait_for_function(
+                """() => document.getElementById('legalNameSection_lastName')?.value === 'Lovelace'
+                  && document.querySelector('[data-automation-id="phone-device-type"]')?.textContent === 'Mobile'""",
+                timeout=20000,
+            )
+            after_reload = _live_progress_values(page)
+            context.close()
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_live_progress/index.html")
+            page.wait_for_timeout(800)
+            sw = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+            ext_id = sw.url.split("/")[2]
+            popup = context.new_page()
+            popup.goto(f"chrome-extension://{ext_id}/popup/popup.html")
+            page.bring_to_front()
+            worker_start = popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            assert worker_start["ok"] is True
+            page.wait_for_function(
+                """() => document.getElementById('emailAddress--emailAddress')?.value === 'ada.lovelace@example.com'
+                  && document.getElementById('legalNameSection_lastName')?.value === 'Lovelace'
+                  && document.querySelector('[data-automation-id="phone-device-type"]')?.textContent === 'Mobile'""",
+                timeout=20000,
+            )
+            after_worker = popup.evaluate("async () => chrome.runtime.sendMessage({type:'GET_AUTOMATION_STATUS'})")
+            after_worker_values = _live_progress_values(page)
+            context.close()
+            automation = status["automation"]
+            assert evidence["lastName"] == "Lovelace"
+            assert evidence["email"] == "ada.lovelace@example.com"
+            assert evidence["device"] == "Mobile"
+            assert evidence["source"] == "Careers Website"
+            assert evidence["previousNo"] is True
+            assert evidence["submitClicked"] == "0"
+            assert automation["state"] != "READY_TO_SUBMIT"
+            assert automation["detectedFields"] > 0
+            assert automation.get("workflowStage") == "My Information"
+            assert after_back["automation"]["state"] != "READY_TO_SUBMIT"
+            assert after_reload["lastName"] == "Lovelace"
+            assert after_reload["device"] == "Mobile"
+            assert after_worker["automation"]["state"] != "READY_TO_SUBMIT"
+            assert after_worker["automation"]["detectedFields"] > 0
+            assert after_worker_values["lastName"] == "Lovelace"
+            assert after_worker_values["email"] == "ada.lovelace@example.com"
+            assert after_worker_values["device"] == "Mobile"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_empty_scan_does_not_become_ready_to_submit(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json=_live_progress_profile(automatic_application=False),
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_empty_scan/index.html")
+            page.wait_for_timeout(800)
+            sw = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+            ext_id = sw.url.split("/")[2]
+            popup = context.new_page()
+            popup.goto(f"chrome-extension://{ext_id}/popup/popup.html")
+            page.bring_to_front()
+            start = popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            assert start["ok"] is True
+            page.wait_for_timeout(3500)
+            status = popup.evaluate("async () => chrome.runtime.sendMessage({type:'GET_AUTOMATION_STATUS'})")
+            clicks = page.evaluate("() => document.getElementById('nav-clicks')?.textContent || '0'")
+            popup.bring_to_front()
+            banner = popup.evaluate(
+                """() => ({
+                  message: document.getElementById('messaging-status')?.textContent || '',
+                  hidden: document.getElementById('messaging-status')?.hidden ?? true,
+                  tone: document.getElementById('messaging-status')?.className || '',
+                  action: document.getElementById('current-action')?.textContent || '',
+                })"""
+            )
+            context.close()
+            automation = status["automation"]
+            assert automation["state"] == "SCAN_FAILED"
+            assert automation["state"] != "READY_TO_SUBMIT"
+            assert clicks == "0"
+            assert "Start accepted" not in banner["message"]
+            assert "messaging-status--success" not in banner["tone"]
+            assert banner["action"] in {"Failed", "Scanning", "Waiting for form"}
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_workday_loading_race_resumes_without_second_click(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={**PROFILE, "automation": {"automatic_application": False, "automatic_submission": False}},
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_loading_race/index.html")
+            sw = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+            ext_id = sw.url.split("/")[2]
+            popup = context.new_page()
+            popup.goto(f"chrome-extension://{ext_id}/popup/popup.html")
+            page.bring_to_front()
+            start = popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            assert start["ok"] is True
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'info'
+                  && document.getElementById('first_name')?.value === 'Ada'
+                  && document.getElementById('last_name')?.value === 'Lovelace'
+                  && document.getElementById('email')?.value === 'ada.lovelace@example.com'
+                  && document.getElementById('city')?.value === 'London'""",
+                timeout=25000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  first: document.getElementById('first_name')?.value || '',
+                  last: document.getElementById('last_name')?.value || '',
+                  email: document.getElementById('email')?.value || '',
+                  city: document.getElementById('city')?.value || '',
+                  page: document.getElementById('page-state')?.textContent || '',
+                })"""
+            )
+            context.close()
+            assert evidence["first"] == "Ada"
+            assert evidence["last"] == "Lovelace"
+            assert evidence["email"] == "ada.lovelace@example.com"
+            assert evidence["city"] == "London"
+            assert evidence["page"] == "info"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_empty_experience_sections_add_and_fill_verified_records(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests"
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={
+                **PROFILE,
+                "personal": {**PROFILE["personal"], "city": "Kurnool", "country": "India"},
+                "employment": [
+                    {
+                        "id": "emp_1",
+                        "company": "Northwind Labs",
+                        "job_title": "Software Intern",
+                        "employment_type": "internship",
+                        "start_date": "2025-05",
+                        "end_date": "2025-09",
+                        "currently_working": False,
+                        "location": "Hyderabad, Telangana, India",
+                        "preferred_description": preferred,
+                    }
+                ],
+                "education": [
+                    {
+                        "id": "edu_1",
+                        "institution": "RGUKT Basar",
+                        "degree": "B.Tech",
+                        "specialization": "Computer Science",
+                        "graduation_year": "2026",
+                        "cgpa": "8.5",
+                    }
+                ],
+                "links": {
+                    "linkedin_url": "https://www.linkedin.com/in/adalovelace",
+                    "portfolio_url": "https://portfolio.example/ada",
+                },
+                "automation": {"automatic_application": True, "automatic_submission": False},
+            },
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_empty_experience/index.html")
+            page.wait_for_function(
+                """(preferred) => document.querySelector('.location')?.value === 'Hyderabad, Telangana, India'
+                  && Boolean(document.querySelector('.from')?.value)
+                  && Boolean(document.querySelector('.to')?.value)
+                  && document.querySelector('.description')?.value === preferred
+                  && /B\\.Tech|Bachelor of Technology/.test(document.querySelector('.degree')?.value || '')
+                  && document.querySelector('.school')?.value === 'RGUKT Basar'
+                  && (document.querySelector('.website-url')?.value || '').includes('portfolio.example')
+                  && document.getElementById('linkedin')?.value === 'https://www.linkedin.com/in/adalovelace'""",
+                arg=preferred,
+                timeout=35000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  jobs: document.querySelectorAll('.experience-entry').length,
+                  schools: document.querySelectorAll('.education-entry').length,
+                  jobAdds: document.getElementById('job-adds')?.textContent || '0',
+                  schoolAdds: document.getElementById('school-adds')?.textContent || '0',
+                  location: document.querySelector('.location')?.value || '',
+                  from: document.querySelector('.from')?.value || '',
+                  to: document.querySelector('.to')?.value || '',
+                  description: document.querySelector('.description')?.value || '',
+                  current: document.querySelector('.currently-working')?.checked || false,
+                  degree: document.querySelector('.degree')?.value || '',
+                  school: document.querySelector('.school')?.value || '',
+                  website: document.querySelector('.website-url')?.value || '',
+                  linkedin: document.getElementById('linkedin')?.value || '',
+                })"""
+            )
+            context.close()
+            assert evidence["jobs"] == 1
+            assert evidence["schools"] == 1
+            assert evidence["jobAdds"] == "1"
+            assert evidence["schoolAdds"] == "1"
+            assert evidence["location"] == "Hyderabad, Telangana, India"
+            assert "2025" in evidence["from"]
+            assert "2025" in evidence["to"]
+            assert evidence["description"] == preferred
+            assert evidence["current"] is False
+            assert evidence["degree"] in {"B.Tech", "Bachelor of Technology"}
+            assert evidence["school"] == "RGUKT Basar"
+            assert "https://portfolio.example/ada" in evidence["website"]
+            assert evidence["linkedin"] == "https://www.linkedin.com/in/adalovelace"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_missing_required_resume_blocks_next(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={**PROFILE, "automation": {"automatic_application": True, "automatic_submission": False}},
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_missing_resume/index.html")
+            page.wait_for_timeout(4000)
+            evidence = page.evaluate(
+                """() => ({
+                  clicks: document.getElementById('nav-clicks')?.textContent || '0',
+                  page: document.getElementById('page-state')?.textContent || '',
+                })"""
+            )
+            context.close()
+            assert evidence["clicks"] == "0"
+            assert evidence["page"] == "experience"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_apply_modal_is_not_treated_as_upload_page(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json={**PROFILE, "automation": {"automatic_application": False, "automatic_submission": False}},
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_apply_modal/index.html")
+            page.click("#apply")
+            page.wait_for_function("() => document.getElementById('page-state')?.textContent === 'choice'")
+            sw = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+            ext_id = sw.url.split("/")[2]
+            popup = context.new_page()
+            popup.goto(f"chrome-extension://{ext_id}/popup/popup.html")
+            page.bring_to_front()
+            start = popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            assert start["ok"] is True
+            page.wait_for_timeout(1500)
+            status = popup.evaluate("async () => chrome.runtime.sendMessage({type:'GET_AUTOMATION_STATUS'})")
+            context.close()
+            automation = status["automation"]
+            assert automation["state"] != "WAITING_FOR_RESUME_UPLOAD"
+            assert automation["company"] in {"Proofpoint", ""}
+    finally:
+        _stop_servers(backend, site)
+
+
+def _idempotent_profile(*, employment_count: int = 1) -> dict:
+    preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests"
+    employment = [
+        {
+            "id": "emp_1",
+            "company": "Northwind Labs",
+            "job_title": "Software Intern",
+            "employment_type": "internship",
+            "start_date": "2025-05",
+            "end_date": "2025-09",
+            "currently_working": False,
+            "location": "Hyderabad, Telangana, India",
+            "preferred_description": preferred,
+        }
+    ]
+    if employment_count > 1:
+        employment.append(
+            {
+                "id": "emp_2",
+                "company": "Campus Cafe",
+                "job_title": "Barista",
+                "start_date": "2023-01",
+                "end_date": "2023-06",
+                "currently_working": False,
+                "location": "Hyderabad, Telangana, India",
+                "preferred_description": "Served customers.",
+            }
+        )
+    return {
+        **PROFILE,
+        "personal": {**PROFILE["personal"], "city": "Kurnool", "country": "India"},
+        "employment": employment,
+        "education": [
+            {
+                "id": "edu_1",
+                "institution": "RGUKT Basar",
+                "degree": "B.Tech",
+                "specialization": "Computer Science",
+                "graduation_year": "2026",
+                "cgpa": "8.5",
+            }
+        ],
+        "links": {
+            "linkedin_url": "https://www.linkedin.com/in/adalovelace",
+            "portfolio_url": "https://portfolio.example/ada",
+        },
+        "automation": {"automatic_application": True, "automatic_submission": False},
+    }
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_prefilled_live_experience_records_do_not_click_add(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put("http://127.0.0.1:8765/v1/profile", headers=headers, json=_idempotent_profile(), timeout=10).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_idempotent_experience/index.html?prefill=1")
+            page.wait_for_function(
+                """() => document.querySelector('.location')?.value === 'Hyderabad, Telangana, India'
+                  && document.querySelector('.school')?.value === 'RGUKT Basar'
+                  && (document.querySelector('.website-url')?.value || '').includes('portfolio.example')""",
+                timeout=35000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  jobs: document.querySelectorAll('#jobs .panel').length,
+                  schools: document.querySelectorAll('#schools .panel').length,
+                  jobAdds: document.getElementById('job-adds')?.textContent || '0',
+                  schoolAdds: document.getElementById('school-adds')?.textContent || '0',
+                  websiteAdds: document.getElementById('website-adds')?.textContent || '0',
+                  websites: document.querySelectorAll('.website-url').length,
+                  company: document.querySelector('.company')?.value || '',
+                  school: document.querySelector('.school')?.value || '',
+                })"""
+            )
+            context.close()
+            assert evidence["jobs"] == 1
+            assert evidence["schools"] == 1
+            assert evidence["jobAdds"] == "0"
+            assert evidence["schoolAdds"] == "0"
+            assert evidence["websiteAdds"] == "1"
+            assert evidence["websites"] == 1
+            assert evidence["company"] == "Northwind Labs"
+            assert evidence["school"] == "RGUKT Basar"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_delayed_empty_experience_adds_exactly_once_and_survives_rerender(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put("http://127.0.0.1:8765/v1/profile", headers=headers, json=_idempotent_profile(), timeout=10).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_idempotent_experience/index.html?delay=400")
+            page.wait_for_function(
+                """() => document.querySelectorAll('#jobs .panel').length === 1
+                  && document.querySelectorAll('#schools .panel').length === 1
+                  && document.querySelector('.company')?.value === 'Northwind Labs'
+                  && document.querySelector('.school')?.value === 'RGUKT Basar'
+                  && (document.querySelector('.website-url')?.value || '').includes('portfolio.example')
+                  && document.getElementById('rerenders')?.textContent === '1'""",
+                timeout=35000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  jobs: document.querySelectorAll('#jobs .panel').length,
+                  schools: document.querySelectorAll('#schools .panel').length,
+                  jobAdds: document.getElementById('job-adds')?.textContent || '0',
+                  schoolAdds: document.getElementById('school-adds')?.textContent || '0',
+                  websiteAdds: document.getElementById('website-adds')?.textContent || '0',
+                  websites: document.querySelectorAll('.website-url').length,
+                })"""
+            )
+            page.wait_for_timeout(1500)
+            later = page.evaluate(
+                """() => ({
+                  jobs: document.querySelectorAll('#jobs .panel').length,
+                  jobAdds: document.getElementById('job-adds')?.textContent || '0',
+                  schoolAdds: document.getElementById('school-adds')?.textContent || '0',
+                })"""
+            )
+            context.close()
+            assert evidence["jobs"] == 1
+            assert evidence["schools"] == 1
+            assert evidence["jobAdds"] == "1"
+            assert evidence["schoolAdds"] == "1"
+            assert evidence["websiteAdds"] == "1"
+            assert evidence["websites"] == 1
+            assert later["jobs"] == 1
+            assert later["jobAdds"] == "1"
+            assert later["schoolAdds"] == "1"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_manual_consent_acceptance_resumes_to_review_without_submit(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put(
+            "http://127.0.0.1:8765/v1/profile",
+            headers=headers,
+            json=_review_flow_profile(authorize_consent=False),
+            timeout=10,
+        ).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_review_flow/index.html")
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'upload'""",
+                timeout=10000,
+            )
+            page.set_input_files("#resume", str(RESUME))
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'voluntary'""",
+                timeout=70000,
+            )
+            page.wait_for_timeout(2000)
+            paused = page.evaluate(
+                """() => ({
+                  page: document.getElementById('page-state')?.textContent || '',
+                  privacy: document.getElementById('privacy-consent')?.checked || false,
+                  terms: document.getElementById('terms-consent')?.checked || false,
+                })"""
+            )
+            assert paused["page"] == "voluntary"
+            assert paused["privacy"] is False
+            assert paused["terms"] is False
+            page.check("#privacy-consent")
+            page.check("#terms-consent")
+            page.wait_for_function(
+                """() => document.getElementById('page-state')?.textContent === 'review'""",
+                timeout=35000,
+            )
+            evidence = page.evaluate(
+                """() => ({
+                  page: document.getElementById('page-state')?.textContent || '',
+                  privacy: document.getElementById('privacy-consent')?.checked || false,
+                  terms: document.getElementById('terms-consent')?.checked || false,
+                  submitClicked: document.getElementById('submit-clicked')?.textContent || '0',
+                  jobs: document.querySelectorAll('.experience-entry').length,
+                  schools: document.querySelectorAll('.education-entry').length,
+                })"""
+            )
+            consents = httpx.get("http://127.0.0.1:8765/v1/profile", headers=headers, timeout=10).json().get("policy_consents") or []
+            context.close()
+            assert evidence["page"] == "review"
+            assert evidence["privacy"] is True
+            assert evidence["terms"] is True
+            assert evidence["submitClicked"] == "0"
+            assert evidence["jobs"] == 1
+            assert evidence["schools"] == 1
+            assert any(item.get("consent_type") == "terms" and item.get("authorized") for item in consents)
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_start_resume_on_populated_experience_does_not_add_records(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put("http://127.0.0.1:8765/v1/profile", headers=headers, json=_idempotent_profile(), timeout=10).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_idempotent_experience/index.html?prefill=1")
+            page.wait_for_function(
+                """() => document.querySelector('.company')?.value === 'Northwind Labs'
+                  && document.querySelectorAll('#jobs .panel').length === 1""",
+                timeout=35000,
+            )
+            sw = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+            ext_id = sw.url.split("/")[2]
+            popup = context.new_page()
+            popup.goto(f"chrome-extension://{ext_id}/popup/popup.html")
+            page.bring_to_front()
+            popup.evaluate("async () => chrome.runtime.sendMessage({type:'START_AUTOMATION'})")
+            page.wait_for_timeout(2000)
+            evidence = page.evaluate(
+                """() => ({
+                  jobs: document.querySelectorAll('#jobs .panel').length,
+                  schools: document.querySelectorAll('#schools .panel').length,
+                  jobAdds: document.getElementById('job-adds')?.textContent || '0',
+                  schoolAdds: document.getElementById('school-adds')?.textContent || '0',
+                })"""
+            )
+            context.close()
+            assert evidence["jobs"] == 1
+            assert evidence["schools"] == 1
+            assert evidence["jobAdds"] == "0"
+            assert evidence["schoolAdds"] == "0"
+    finally:
+        _stop_servers(backend, site)
+
+
+@pytest.mark.e2e
+@pytest.mark.skipif(not DIST.joinpath("manifest.json").exists(), reason="Extension is not built")
+def test_duplicate_experience_cleanup_and_user_record_conflict(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    backend, site, headers = _start_servers(tmp_path)
+    try:
+        httpx.put("http://127.0.0.1:8765/v1/profile", headers=headers, json=_idempotent_profile(), timeout=10).raise_for_status()
+        with playwright.sync_playwright() as p:
+            context = _launch_extension(p, tmp_path)
+            page = context.new_page()
+            page.goto("http://127.0.0.1:8766/workday_idempotent_experience/index.html?extras=1")
+            page.wait_for_function(
+                """() => document.querySelectorAll('#jobs .panel').length === 1
+                  && document.querySelectorAll('#schools .panel').length === 1
+                  && document.querySelector('.company')?.value === 'Northwind Labs'""",
+                timeout=35000,
+            )
+            cleaned = page.evaluate(
+                """() => ({
+                  jobs: document.querySelectorAll('#jobs .panel').length,
+                  schools: document.querySelectorAll('#schools .panel').length,
+                  jobAdds: document.getElementById('job-adds')?.textContent || '0',
+                  schoolAdds: document.getElementById('school-adds')?.textContent || '0',
+                })"""
+            )
+            page.goto("http://127.0.0.1:8766/workday_idempotent_experience/index.html?userExtra=1")
+            page.wait_for_timeout(4000)
+            conflict = page.evaluate(
+                """() => ({
+                  jobs: document.querySelectorAll('#jobs .panel').length,
+                  companies: [...document.querySelectorAll('.company')].map((input) => input.value),
+                })"""
+            )
+            context.close()
+            assert cleaned["jobs"] == 1
+            assert cleaned["schools"] == 1
+            assert cleaned["jobAdds"] == "0"
+            assert cleaned["schoolAdds"] == "0"
+            assert conflict["jobs"] == 2
+            assert "Campus Cafe" in conflict["companies"]
+    finally:
+        _stop_servers(backend, site)

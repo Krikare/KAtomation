@@ -71,6 +71,17 @@
             Professional Links
           </button>
           <button
+            id="tab-screening"
+            class="tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-screening"
+            data-tab="screening"
+          >
+            Screening Questions
+          </button>
+          <button
             id="tab-answers"
             class="tab-btn"
             type="button"
@@ -301,6 +312,77 @@
               <div class="field">
                 <label for="portfolioUrl">Portfolio / Website</label>
                 <input id="portfolioUrl" name="portfolioUrl" type="url" placeholder="https://janedoe.dev" />
+              </div>
+            </div>
+          </section>
+
+          <section
+            id="panel-screening"
+            class="tab-panel"
+            role="tabpanel"
+            aria-labelledby="tab-screening"
+            hidden
+          >
+            <div class="panel-header">
+              <div>
+                <h2 class="section-title">Screening Questions</h2>
+                <p class="section-subtitle">
+                  Save verified answers for legal and employer screening questions. These values are never inferred from fresher status, residence, or nationality.
+                </p>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="nonCompete">Non-compete agreement</label>
+                <select id="nonCompete">
+                  <option value="">Not set</option>
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                  <option value="prefer_not_to_say">Prefer not to say</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="nonSolicitation">Non-solicitation agreement</label>
+                <select id="nonSolicitation">
+                  <option value="">Not set</option>
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                  <option value="prefer_not_to_say">Prefer not to say</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="conflictOfInterest">Conflict of interest</label>
+                <select id="conflictOfInterest">
+                  <option value="">Not set</option>
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                  <option value="prefer_not_to_say">Prefer not to say</option>
+                </select>
+              </div>
+              <div class="field field--full">
+                <label for="workAuthByCountry">Work authorization by country</label>
+                <textarea id="workAuthByCountry" rows="3" placeholder="United States: yes&#10;India: yes"></textarea>
+              </div>
+              <div class="field field--full">
+                <label for="sponsorshipByCountry">Visa sponsorship by country</label>
+                <textarea id="sponsorshipByCountry" rows="3" placeholder="United States: no&#10;India: no"></textarea>
+              </div>
+              <div class="field field--full">
+                <label for="relativesByEmployer">Relatives or partner at specific employers</label>
+                <textarea id="relativesByEmployer" rows="3" placeholder="Proofpoint: no"></textarea>
+              </div>
+              <div class="field">
+                <label for="employeeReferral">Employee referral</label>
+                <select id="employeeReferral">
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                  <option value="">Not set</option>
+                </select>
+              </div>
+              <div class="field field--full">
+                <label for="policyConsents">Authorized employer policy consents</label>
+                <textarea id="policyConsents" rows="3" placeholder="Proofpoint | privacy | 2026-01 | authorized"></textarea>
+                <p class="section-subtitle">Each line is employer | privacy or terms | policy version | authorized. Consent is never inferred.</p>
               </div>
             </div>
           </section>

@@ -83,6 +83,28 @@ def test_question_label_wins_over_polluted_first_name_section() -> None:
     )
 
 
+def test_location_rules_keep_residence_and_employment_apart() -> None:
+    from app.ml.rules import match_rule
+
+    assert match_rule("City", "My Information") == "city"
+    assert match_rule("Location", "Work Experience 1 | Northwind Labs | workExperience-1") == "employment_location"
+    assert match_rule("Location", "Education 1 | education-1") == "education_location"
+    assert match_rule("Preferred Location") == "preferred_location"
+    assert match_rule("URL", "Websites") == "portfolio_url"
+    assert match_rule("LinkedIn", "Websites") == "linkedin_url"
+    assert match_rule("Are you currently bound by a non-compete or non-solicitation agreement?") == "non_compete_agreement"
+    assert match_rule("Are you eligible to work in the position's country?") == "work_authorization"
+    assert match_rule("Will you now or in the future require visa sponsorship?") in {
+        "visa_sponsorship",
+        "require_sponsorship_now",
+        "require_sponsorship_future",
+    }
+    assert match_rule("Do you have any relatives or a partner employed by Proofpoint?") == "relatives_at_company"
+    assert match_rule("Are you eligible to work in the country in which this position is located?") == "work_authorization"
+    assert match_rule("Were you referred by an employee?") == "employee_referral"
+    assert match_rule("I agree to the Proofpoint privacy policy version 2026-01") == "consent_privacy"
+
+
 def test_section_context_name_disambiguation() -> None:
     clf = QuestionClassifier.load()
     edu = clf.predict_one("Name", "Education")

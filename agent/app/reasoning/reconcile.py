@@ -8,6 +8,7 @@ from typing import Any
 from rapidfuzz import fuzz
 
 from app.profile.models import EducationRecord, EmploymentRecord, UserProfile
+from app.reasoning.options import degrees_equivalent
 
 IDENTITY_CATEGORIES = {
     "first_name",
@@ -35,6 +36,7 @@ EMPLOYMENT_CATEGORIES = {
     "employment_end_date",
     "employment_responsibilities",
     "current_location",
+    "employment_location",
 }
 
 EDUCATION_CATEGORIES = {
@@ -48,6 +50,7 @@ EDUCATION_CATEGORIES = {
     "graduation_status",
     "grade",
     "cgpa",
+    "education_location",
 }
 
 
@@ -125,7 +128,7 @@ def match_employment_record(
         record_type = (record.employment_type or "").lower()
         asked_type = (employment_type or "").lower()
         if asked_type and record_type:
-            if ("intern" in asked_type) != ("intern" in record_type):
+            if ("intern" in asked_type) != ("intern" in record_type) and not (company and title and company_score >= 70 and title_score >= 70):
                 continue
             if asked_type == record_type:
                 score += 10
@@ -166,8 +169,9 @@ def match_education_record(
         specialization_score = _token_score(specialization, record.specialization) if specialization else 0
         if institution and institution_score < 70:
             continue
-        if degree and degree_score < 70:
-            continue
+        if degree and degree_score < 70 and not degrees_equivalent(degree, record.degree):
+            if not (institution and institution_score >= 70):
+                continue
         score = institution_score + degree_score + specialization_score
         if start_date and (record.start_date or "")[:4] == start_date[:4]:
             score += 15
@@ -199,6 +203,7 @@ def employment_value(record: EmploymentRecord, category: str) -> str:
         "employment_end_date": "Present" if record.currently_working else record.end_date,
         "employment_responsibilities": preferred_role_description(record),
         "current_location": record.location,
+        "employment_location": record.location,
     }
     return (mapping.get(category) or "").strip()
 
@@ -215,6 +220,7 @@ def education_value(record: EducationRecord, category: str) -> str:
         "graduation_status": record.graduation_status,
         "grade": record.grade,
         "cgpa": record.cgpa,
+        "education_location": record.country,
     }
     return (mapping.get(category) or "").strip()
 
@@ -241,4 +247,12 @@ def section_facts(fields: list[Any], section_context: str, classifier: Any) -> d
                 facts.setdefault("university", field.current_value)
             if "degree" in question:
                 facts.setdefault("degree", field.current_value)
+            if "location" in question or question.strip() in {"city"}:
+                facts.setdefault("employment_location", field.current_value)
+            if "start" in question or question.strip() in {"from", "from year"}:
+                facts.setdefault("employment_start_date", field.current_value)
+                facts.setdefault("education_start_date", field.current_value)
+            if "end" in question or question.strip() in {"to", "to year"}:
+                facts.setdefault("employment_end_date", field.current_value)
+                facts.setdefault("education_end_date", field.current_value)
     return facts

@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse
 
 from app.api.schemas import (
     ClassifyRequest,
+    ConsentAuthorizeRequest,
     CorrectionSaveRequest,
     FeedbackRequest,
     HistoryUpdate,
@@ -80,6 +81,18 @@ def get_profile(request: Request) -> dict[str, Any]:
 @router.put("/v1/profile")
 def put_profile(request: Request, profile: UserProfile) -> dict[str, Any]:
     saved = _state(request)["profiles"].save(profile)
+    return saved.model_dump()
+
+
+@router.post("/v1/profile/consents")
+def authorize_profile_consent(request: Request, payload: ConsentAuthorizeRequest) -> dict[str, Any]:
+    saved = _state(request)["profiles"].authorize_consent(
+        employer=payload.employer,
+        consent_type=payload.consent_type,
+        policy_version=payload.policy_version,
+        authorized=payload.authorized,
+        confirmed_read=payload.confirmed_read,
+    )
     return saved.model_dump()
 
 
@@ -244,6 +257,26 @@ def save_correction(request: Request, payload: CorrectionSaveRequest) -> dict[st
         if target is not None:
             target.preferred_description = answer
             services["profiles"].save(profile)
+    elif category in {"non_compete", "non_compete_agreement"} and answer:
+        profile.screening.non_compete = answer.lower() if answer.lower() in {"yes", "no", "prefer_not_to_say"} else profile.screening.non_compete
+        services["profiles"].save(profile)
+    elif category in {"non_solicitation", "non_solicitation_agreement"} and answer:
+        profile.screening.non_solicitation = answer.lower() if answer.lower() in {"yes", "no", "prefer_not_to_say"} else profile.screening.non_solicitation
+        services["profiles"].save(profile)
+    elif category in {"relatives_employed_here", "relatives_at_company"} and answer:
+        employer = (payload.company or "").strip()
+        normalized = answer.lower() if answer.lower() in {"yes", "no", "prefer_not_to_say"} else ""
+        if employer and normalized:
+            profile.screening.relatives_by_employer[employer] = normalized  # type: ignore[assignment]
+        elif normalized:
+            profile.screening.relatives_at_company = normalized  # type: ignore[assignment]
+        services["profiles"].save(profile)
+    elif category in {"work_authorization", "legally_authorized_to_work"} and answer:
+        profile.preferences.work_authorized = answer.lower() if answer.lower() in {"yes", "no", "prefer_not_to_say"} else profile.preferences.work_authorized
+        services["profiles"].save(profile)
+    elif category in {"visa_sponsorship", "require_sponsorship_now", "require_sponsorship_future"} and answer:
+        profile.preferences.sponsorship_required = answer.lower() if answer.lower() in {"yes", "no", "prefer_not_to_say"} else profile.preferences.sponsorship_required
+        services["profiles"].save(profile)
     elif payload.question and answer:
         profile.approved_answers.append(
             ApprovedAnswer(question=payload.question, answer=answer, category=category or "custom")

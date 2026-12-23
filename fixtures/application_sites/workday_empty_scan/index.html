@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Empty Scan</title>
+  </head>
+  <body>
+    <p data-company>Proofpoint</p>
+    <h1 data-job-title>AI Research Intern</h1>
+    <nav aria-label="Application progress" data-automation-id="progressBar">
+      <span>Autofill with Resume</span>
+      <span data-automation-id="progressBarActiveStep" aria-current="step">My Information</span>
+      <span>My Experience</span>
+      <span>Application Questions</span>
+      <span>Voluntary Disclosures</span>
+      <span>Review</span>
+    </nav>
+    <section data-automation-id="contactInformationPage">
+      <h2>My Information</h2>
+      <p>This editable Workday page intentionally exposes no detectable fields.</p>
+      <div data-automation-id="formField-placeholder" aria-required="true">Required control pending render</div>
+      <button type="button" id="next" data-automation-id="pageFooterNextButton">Save and Continue</button>
+      <p id="nav-clicks">0</p>
+    </section>
+    <script>
+      document.getElementById('next').onclick = () => {
+        document.getElementById('nav-clicks').textContent = String(Number(document.getElementById('nav-clicks').textContent) + 1);
+      };
+    </script>
+  </body>
+</html>

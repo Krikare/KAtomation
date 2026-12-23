@@ -33,6 +33,14 @@ class JobAnalyzeRequest(BaseModel):
     location: str = ""
 
 
+class ConsentAuthorizeRequest(BaseModel):
+    employer: str
+    consent_type: str
+    policy_version: str
+    authorized: bool = True
+    confirmed_read: bool = True
+
+
 class CorrectionSaveRequest(BaseModel):
     question: str
     category: str = ""

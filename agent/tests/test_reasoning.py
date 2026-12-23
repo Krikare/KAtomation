@@ -2,9 +2,26 @@
 
 from __future__ import annotations
 
-from app.profile.models import ApprovedAnswer, EducationRecord, EmploymentRecord, PersonalInfo, UserProfile, WorkPreferences
+from app.profile.models import (
+    ApprovedAnswer,
+    EducationRecord,
+    EmploymentRecord,
+    PersonalInfo,
+    ProfessionalLinks,
+    ScreeningPreferences,
+    UserProfile,
+    WorkPreferences,
+)
+from app.knowledge.job_analysis import JobAnalysis
+from app.reasoning.dates import detect_date_format, format_date, parse_partial_date
 from app.reasoning.experience import merge_intervals, total_months, total_years
-from app.reasoning.options import authorization_option, match_option, match_source_option, sponsorship_option
+from app.reasoning.options import (
+    authorization_option,
+    match_degree_option,
+    match_option,
+    match_source_option,
+    sponsorship_option,
+)
 from app.reasoning.resolver import AnswerResolver, FieldInput
 from app.ml.inference import QuestionClassifier
 from datetime import date
@@ -30,6 +47,27 @@ def test_dropdown_option_matching() -> None:
     assert match_option("yes", ["Yes", "No"]) == "Yes"
     assert match_option("India", ["United States", "India", "Canada"]) == "India"
     assert match_option("purple", ["Yes", "No"]) is None
+
+
+def test_degree_matching_prefers_btech_over_bachelor_of_science() -> None:
+    options = [
+        "Bachelor of Science (BS)",
+        "Bachelor of Arts (BA)",
+        "B.Tech",
+        "Bachelor of Technology",
+        "Bachelor of Engineering",
+        "BE",
+        "Bachelor's Degree",
+    ]
+    assert match_degree_option("B.Tech", options) == "B.Tech"
+    assert match_degree_option("BTech", options) == "B.Tech"
+    assert match_degree_option("Bachelor of Technology", options) == "Bachelor of Technology"
+    assert match_degree_option("Bachelor of Technology", [opt for opt in options if opt != "Bachelor of Technology"]) == "B.Tech"
+    assert match_degree_option("B.Tech", [opt for opt in options if opt != "B.Tech"]) == "Bachelor of Technology"
+    assert match_degree_option("B.Tech", ["Bachelor of Science (BS)", "Bachelor of Engineering", "Bachelor's Degree"]) == "Bachelor of Engineering"
+    assert match_degree_option("B.Tech", ["Bachelor of Science (BS)", "Bachelor's Degree"]) == "Bachelor's Degree"
+    assert match_degree_option("B.Tech", ["Bachelor of Science (BS)", "Bachelor of Arts (BA)"]) is None
+    assert match_option("B.Tech", ["Bachelor of Science (BS)", "Bachelor of Technology"]) != "Bachelor of Science (BS)"
 
 
 def test_sponsorship_negation_and_authorization() -> None:
@@ -126,6 +164,8 @@ def test_manual_edit_is_not_overwritten() -> None:
 def test_source_option_aliases_include_careers_website() -> None:
     assert match_source_option("Company Careers Site", ["LinkedIn", "Careers Website", "Other"]) == "Careers Website"
     assert match_source_option("Company Careers Site", ["Corporate Careers Site", "Indeed"]) == "Corporate Careers Site"
+    assert match_source_option("Company Careers Site", ["Career Fair", "Proofpoint Career Page", "LinkedIn"]) == "Proofpoint Career Page"
+    assert match_source_option("Company Careers Site", ["Career Fair", "Job Fair"]) is None
 
 
 def test_fresher_previous_employment_resolves_to_no() -> None:
@@ -405,6 +445,103 @@ def test_education_records_are_reconciled() -> None:
     assert by_id["gpa"].predicted_answer == "3.9"
 
 
+def test_experience_location_description_and_degree_are_reconciled() -> None:
+    preferred = "Built verified internship systems.\n\n- Implemented REST APIs\n- Wrote integration tests"
+    profile = UserProfile(
+        personal=PersonalInfo(
+            first_name="Ada",
+            last_name="Lovelace",
+            email="ada@example.com",
+            city="Kurnool",
+            country="India",
+            current_location="Kurnool",
+        ),
+        employment=[
+            EmploymentRecord(
+                id="emp_1",
+                company="Northwind Labs",
+                job_title="Software Intern",
+                employment_type="internship",
+                start_date="2024-01",
+                end_date="2024-06",
+                location="Hyderabad, Telangana, India",
+                resume_description="Parser generated internship summary.",
+                preferred_description=preferred,
+            )
+        ],
+        education=[
+            EducationRecord(
+                id="edu_1",
+                institution="RGUKT Basar",
+                degree="B.Tech",
+                specialization="Computer Science",
+                start_date="2020",
+                end_date="2024",
+                graduation_year="2024",
+                graduation_status="Graduated",
+                cgpa="8.6",
+                country="India",
+            )
+        ],
+        links=ProfessionalLinks(portfolio_url="https://portfolio.example/ada"),
+    )
+    resolver = AnswerResolver(QuestionClassifier.load())
+    decisions = resolver.resolve_many(
+        [
+            FieldInput(field_id="city", question_text="City", current_value="Kurnool", section_context="My Information"),
+            FieldInput(
+                field_id="location",
+                question_text="Location",
+                current_value="Kurnool",
+                section_context="Work Experience 1 | Northwind Labs | Software Intern | workExperience-1",
+            ),
+            FieldInput(
+                field_id="description",
+                question_text="Role Description",
+                current_value="Parser generated internship summary.",
+                section_context="Work Experience 1 | Northwind Labs | Software Intern | workExperience-1",
+            ),
+            FieldInput(
+                field_id="degree",
+                question_text="Degree",
+                field_type="select",
+                current_value="Bachelor of Science (BS)",
+                available_options=[
+                    "Bachelor of Science (BS)",
+                    "B.Tech",
+                    "Bachelor of Technology",
+                    "Bachelor of Engineering",
+                    "Bachelor's Degree",
+                ],
+                section_context="Education 1 | Wrong School | education-1",
+            ),
+            FieldInput(
+                field_id="major",
+                question_text="Field of Study",
+                field_type="select",
+                current_value="History",
+                available_options=["History", "Computer Science", "Electronics"],
+                section_context="Education 1 | Wrong School | education-1",
+            ),
+            FieldInput(
+                field_id="website",
+                question_text="URL",
+                current_value="",
+                section_context="Websites",
+            ),
+        ],
+        profile,
+    )
+    by_id = {item.field_id: item for item in decisions}
+    assert by_id["city"].predicted_answer == "Kurnool"
+    assert by_id["location"].predicted_answer == "Hyderabad, Telangana, India"
+    assert by_id["location"].category == "employment_location"
+    assert by_id["description"].predicted_answer == preferred
+    assert by_id["degree"].predicted_answer == "B.Tech"
+    assert by_id["major"].predicted_answer == "Computer Science"
+    assert by_id["website"].predicted_answer == "https://portfolio.example/ada"
+
+
 def test_approved_match_ignores_short_keywords() -> None:
     profile = UserProfile(
         personal=PersonalInfo(first_name="Ada", last_name="Lovelace", email="ada@example.com"),
@@ -419,3 +556,164 @@ def test_approved_match_ignores_short_keywords() -> None:
     )
     assert decision.source != "approved_answer"
     assert decision.abstained is True
+
+
+def test_month_year_dates_use_mm_yyyy_and_do_not_invent_today() -> None:
+    parsed = parse_partial_date("2025-05")
+    assert parsed is not None
+    assert format_date(parsed, detect_date_format("From", "text")) == "05/2025"
+    assert parse_partial_date("Present") is None
+
+
+def test_screening_questions_use_verified_country_and_employer_answers() -> None:
+    profile = UserProfile(
+        personal=PersonalInfo(first_name="Ada", last_name="Lovelace", email="ada@example.com", city="Kurnool", country="India"),
+        preferences=WorkPreferences(work_authorized="yes", sponsorship_required="no"),
+        screening=ScreeningPreferences(
+            non_compete="no",
+            non_solicitation="no",
+            work_authorization_by_country={"United States": "yes"},
+            sponsorship_by_country={"United States": "no"},
+            relatives_by_employer={"Proofpoint": "no"},
+        ),
+        application={"career_status": "fresher"},
+    )
+    resolver = AnswerResolver(QuestionClassifier.load())
+    job = JobAnalysis(company_name="Proofpoint", job_title="AI Research Intern", location="United States")
+    decisions = resolver.resolve_many(
+        [
+            FieldInput(
+                field_id="noncompete",
+                question_text="Are you currently bound by a non-compete or non-solicitation agreement?",
+                field_type="dropdown",
+                current_value="Select One",
+                available_options=["Yes", "No"],
+                required=True,
+            ),
+            FieldInput(
+                field_id="auth",
+                question_text="Are you eligible to work in the position's country?",
+                field_type="dropdown",
+                current_value="Select One",
+                available_options=["Yes", "No"],
+                required=True,
+            ),
+            FieldInput(
+                field_id="sponsor",
+                question_text="Will you now or in the future require visa sponsorship?",
+                field_type="dropdown",
+                current_value="Select One",
+                available_options=["Yes", "No"],
+                required=True,
+            ),
+            FieldInput(
+                field_id="relatives",
+                question_text="Do you have any relatives or a partner employed by Proofpoint?",
+                field_type="dropdown",
+                current_value="Select One",
+                available_options=["Yes", "No"],
+                required=True,
+            ),
+        ],
+        profile,
+        job=job,
+    )
+    by_id = {item.field_id: item for item in decisions}
+    assert by_id["noncompete"].predicted_answer == "No"
+    assert by_id["auth"].predicted_answer == "Yes"
+    assert by_id["sponsor"].predicted_answer == "No"
+    assert by_id["relatives"].predicted_answer == "No"
+
+
+def test_india_eligibility_uses_india_authorization_not_another_country() -> None:
+    profile = UserProfile(
+        personal=PersonalInfo(first_name="Ada", last_name="Lovelace", email="ada@example.com", city="Kurnool", country="India"),
+        preferences=WorkPreferences(work_authorized="yes", sponsorship_required="no"),
+        screening=ScreeningPreferences(
+            non_compete="no",
+            work_authorization_by_country={"India": "yes", "United States": "no"},
+            sponsorship_by_country={"India": "no", "United States": "yes"},
+            relatives_by_employer={"Proofpoint": "no"},
+        ),
+    )
+    resolver = AnswerResolver(QuestionClassifier.load())
+    job = JobAnalysis(company_name="Proofpoint", job_title="AI Research Intern", location="Hyderabad, Telangana, India")
+    auth = resolver.resolve_field(
+        FieldInput(
+            field_id="auth",
+            question_text="Are you eligible to work in the country in which this position is located?",
+            field_type="dropdown",
+            current_value="No",
+            available_options=["Yes", "No"],
+            required=True,
+        ),
+        profile,
+        job=job,
+    )
+    sponsor = resolver.resolve_field(
+        FieldInput(
+            field_id="sponsor",
+            question_text="Will you now or in the future require visa sponsorship?",
+            field_type="dropdown",
+            current_value="Select One",
+            available_options=["Yes", "No"],
+            required=True,
+        ),
+        profile,
+        job=job,
+    )
+    us_job = JobAnalysis(company_name="Proofpoint", location="United States")
+    us_auth = resolver.resolve_field(
+        FieldInput(
+            field_id="auth-us",
+            question_text="Are you eligible to work in the country in which this position is located?",
+            field_type="dropdown",
+            available_options=["Yes", "No"],
+            required=True,
+        ),
+        profile,
+        job=us_job,
+    )
+    assert auth.predicted_answer == "Yes"
+    assert sponsor.predicted_answer == "No"
+    assert us_auth.predicted_answer == "No"
+
+
+def test_unauthorized_privacy_consent_requires_user() -> None:
+    profile = UserProfile(personal=PersonalInfo(first_name="Ada", last_name="Lovelace", email="ada@example.com"))
+    resolver = AnswerResolver(QuestionClassifier.load())
+    decision = resolver.resolve_field(
+        FieldInput(
+            field_id="privacy",
+            question_text="I agree to the Proofpoint privacy policy version 2026-01",
+            field_type="checkbox",
+            required=True,
+            current_value="",
+        ),
+        profile,
+        job=JobAnalysis(company_name="Proofpoint"),
+    )
+    assert decision.abstained is True
+    assert decision.requires_user_input is True
+
+
+def test_unknown_screening_answers_are_not_inferred() -> None:
+    profile = UserProfile(
+        personal=PersonalInfo(first_name="Ada", last_name="Lovelace", email="ada@example.com", country="India"),
+        application={"career_status": "fresher"},
+    )
+    resolver = AnswerResolver(QuestionClassifier.load())
+    decision = resolver.resolve_field(
+        FieldInput(
+            field_id="relatives",
+            question_text="Do you have any relatives or a partner employed by Proofpoint?",
+            required=True,
+            current_value="Select One",
+            available_options=["Yes", "No"],
+        ),
+        profile,
+        job=JobAnalysis(company_name="Proofpoint"),
+    )
+    assert decision.abstained is True
+    assert decision.requires_user_input is True
+    assert decision.predicted_answer in {None, ""}

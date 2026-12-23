@@ -1,7 +1,7 @@
 import type { AnswerDecision, ScannedField } from '../shared/automationTypes';
 import { questionTextFor } from '../scanner/formScanner';
 import { detectControlKind, interactWithControl, readControlValue, sourceMatches } from './controlDispatcher';
-import { hasMeaningfulValue } from './formDetector';
+import { fileFieldSatisfied, hasMeaningfulValue } from './formDetector';
 import { isUserEditing, setAutomationBusy, wasManuallyEdited } from './userControl';
 
 function searchableRoots(doc: Document): Array<Document | ShadowRoot> {
@@ -57,7 +57,7 @@ export function findFieldElement(doc: Document, field: ScannedField): Element | 
         'input, textarea, select, button[aria-haspopup], button[data-automation-id], [role="combobox"], [role="radio"], [contenteditable="true"], [data-uxi-widget-type="selectinput"]',
       ),
     );
-    const labelled = inputs.find((el) => {
+    const labelled = inputs.filter((el) => {
       const attrLabel = (el.getAttribute('aria-label') || el.getAttribute('name') || el.id || '').toLowerCase();
       if (attrLabel && field.question_text.toLowerCase().includes(attrLabel)) {
         return true;
@@ -65,8 +65,8 @@ export function findFieldElement(doc: Document, field: ScannedField): Element | 
       const scannedQuestion = questionTextFor(el.ownerDocument || doc, el).toLowerCase();
       return Boolean(scannedQuestion) && scannedQuestion === field.question_text.toLowerCase();
     });
-    if (labelled) {
-      return labelled;
+    if (labelled.length === 1 || (field.field_type === 'radio' && labelled.length > 1)) {
+      return labelled[0] || null;
     }
   }
   return null;
@@ -109,17 +109,38 @@ export function fieldIsSatisfied(doc: Document, field: ScannedField, expected = 
   }
   const kind = detectControlKind(el);
   if (kind === 'file') {
-    return true;
+    return fileFieldSatisfied(doc, field.question_text, field.required);
   }
   if (kind === 'radio') {
     const current = readControlValue(el);
     return Boolean(current) && (!expected || sourceMatches(current, expected));
   }
   if (kind === 'checkbox') {
-    return true;
+    const current = readControlValue(el) || field.current_value;
+    if (!field.required && !expected) {
+      return true;
+    }
+    if (expected && /^(no|false|0)$/i.test(expected)) {
+      return !/^(yes|true|checked|on|1)$/i.test(current);
+    }
+    return /^(yes|true|checked|on|1)$/i.test(current) || (el instanceof HTMLInputElement && el.checked);
   }
   if (kind === 'select' || kind === 'multiselect' || kind === 'custom-dropdown' || kind === 'searchable-dropdown' || kind === 'hierarchical-dropdown') {
     return dropdownSelectionVerified(el, expected);
+  }
+  if (kind === 'date') {
+    const current = readControlValue(el) || field.current_value;
+    if (!meaningful(current)) {
+      return false;
+    }
+    if (!expected) {
+      return true;
+    }
+    const currentYear = current.match(/(\d{4})/)?.[1] || '';
+    const expectedYear = expected.match(/(\d{4})/)?.[1] || '';
+    const currentMonth = current.match(/(?:^|\D)(\d{1,2})(?:\D|$)/)?.[1] || '';
+    const expectedMonth = expected.match(/^(\d{1,2})\//)?.[1] || expected.match(/-(\d{2})/)?.[1] || '';
+    return Boolean(currentYear && expectedYear && currentYear === expectedYear && (!expectedMonth || currentMonth.padStart(2, '0') === expectedMonth.padStart(2, '0')));
   }
   const current = readControlValue(el) || field.current_value;
   if (/e-?mail/i.test(field.question_text) || field.field_type === 'email') {
@@ -182,7 +203,7 @@ export async function fillField(doc: Document, field: ScannedField, decision: An
   }
   const value = decision.predicted_answer;
   if (field.field_type === 'file' || detectControlKind(el) === 'file') {
-    return true;
+    return fileFieldSatisfied(doc, field.question_text, field.required);
   }
   setAutomationBusy(true);
   try {

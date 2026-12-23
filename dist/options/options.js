@@ -727,6 +727,24 @@
     renderEducationList();
     renderEmploymentList();
   }
+  function formatAnswerMap(value) {
+    if (!value || typeof value !== "object") {
+      return "";
+    }
+    return Object.entries(value).filter(([key, item]) => key && item).map(([key, item]) => `${key}: ${item}`).join("\n");
+  }
+  function parseAnswerMap(value) {
+    const mapped = {};
+    for (const line of value.split("\n")) {
+      const [rawKey, ...rest] = line.split(":");
+      const key = (rawKey || "").trim();
+      const item = rest.join(":").trim().toLowerCase();
+      if (key && item) {
+        mapped[key] = item;
+      }
+    }
+    return mapped;
+  }
   function setControlValue(id, value) {
     if (typeof value !== "string") {
       return;
@@ -742,6 +760,7 @@
     const demographics = raw.demographics ?? {};
     const application = raw.application ?? {};
     const openEnded = raw.open_ended ?? {};
+    const screening = raw.screening ?? {};
     setControlValue("phoneCountryCode", personal.phone_country_code);
     setControlValue("workAuthorized", preferences.work_authorized);
     setControlValue("sponsorshipRequired", preferences.sponsorship_required);
@@ -757,6 +776,20 @@
     setControlValue("phoneExtension", application.phone_extension);
     setControlValue("careerGoals", openEnded.career_goals);
     setControlValue("motivations", openEnded.motivations);
+    setControlValue("nonCompete", screening.non_compete);
+    setControlValue("nonSolicitation", screening.non_solicitation);
+    setControlValue("conflictOfInterest", screening.conflict_of_interest);
+    setControlValue("workAuthByCountry", formatAnswerMap(screening.work_authorization_by_country));
+    setControlValue("sponsorshipByCountry", formatAnswerMap(screening.sponsorship_by_country));
+    setControlValue("relativesByEmployer", formatAnswerMap(screening.relatives_by_employer));
+    setControlValue("employeeReferral", application.employee_referral || "no");
+    const consents = Array.isArray(raw.policy_consents) ? raw.policy_consents : [];
+    setControlValue(
+      "policyConsents",
+      consents.map(
+        (item) => [item.employer, item.consent_type, item.policy_version, item.authorized ? "authorized" : ""].map((part) => String(part || "").trim()).join(" | ")
+      ).join("\n")
+    );
     const backendEducation = Array.isArray(raw.education) ? raw.education : [];
     if (backendEducation.length > 0) {
       educationEntries = backendEducation.map((item, index) => ({
@@ -1070,6 +1103,7 @@
         "education",
         "employment",
         "links",
+        "screening",
         "answers"
       ];
       for (const key of allPanels) {
@@ -1254,6 +1288,7 @@
           const application = {
             ...current.application || {},
             career_status: careerStatus,
+            employee_referral: document.getElementById("employeeReferral")?.value || "no",
             previously_worked_for_employer: previouslyWorked,
             former_employee: formerEmployee,
             preferred_job_source: preferredJobSource,
@@ -1269,6 +1304,21 @@
             career_goals: careerGoals,
             motivations
           };
+          const screening = {
+            ...current.screening || {},
+            non_compete: document.getElementById("nonCompete")?.value || "",
+            non_solicitation: document.getElementById("nonSolicitation")?.value || "",
+            conflict_of_interest: document.getElementById("conflictOfInterest")?.value || "",
+            work_authorization_by_country: parseAnswerMap(
+              document.getElementById("workAuthByCountry")?.value || ""
+            ),
+            sponsorship_by_country: parseAnswerMap(
+              document.getElementById("sponsorshipByCountry")?.value || ""
+            ),
+            relatives_by_employer: parseAnswerMap(
+              document.getElementById("relativesByEmployer")?.value || ""
+            )
+          };
           await backendJson("/v1/profile", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
@@ -1281,7 +1331,18 @@
               preferences,
               demographics,
               open_ended: openEnded,
-              application
+              application,
+              screening,
+              policy_consents: (document.getElementById("policyConsents")?.value || "").split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+                const [employer, consentType, policyVersion, flag] = line.split("|").map((part) => part.trim());
+                return {
+                  employer: employer || "",
+                  consent_type: consentType || "",
+                  policy_version: policyVersion || "",
+                  authorized: /^(authorized|yes|true)$/i.test(flag || ""),
+                  confirmed_read: /^(authorized|yes|true)$/i.test(flag || "")
+                };
+              })
             })
           });
           setStatus("save-status", "Profile saved locally and synced to the backend.", "success");

@@ -7,7 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.config import FIXTURE_IDENTITY_MARKERS, is_production_data_dir
-from app.profile.models import UserProfile
+from app.profile.models import PolicyConsent, UserProfile
 from app.storage.db import Database
 
 PROFILE_KEY = "user_profile"
@@ -42,6 +42,44 @@ class ProfileService:
         if not raw:
             return UserProfile()
         return UserProfile.model_validate(raw)
+
+    def authorize_consent(
+        self,
+        *,
+        employer: str,
+        consent_type: str,
+        policy_version: str,
+        authorized: bool = True,
+        confirmed_read: bool = True,
+    ) -> UserProfile:
+        profile = self.get()
+        employer = employer.strip()
+        consent_type = consent_type.strip()
+        policy_version = policy_version.strip()
+        if not employer or not consent_type or not policy_version:
+            return profile
+        updated = False
+        for item in profile.policy_consents:
+            if (
+                item.employer.strip().lower() == employer.lower()
+                and item.consent_type.strip().lower() == consent_type.lower()
+                and item.policy_version.strip().lower() == policy_version.lower()
+            ):
+                item.authorized = authorized
+                item.confirmed_read = confirmed_read
+                updated = True
+                break
+        if not updated:
+            profile.policy_consents.append(
+                PolicyConsent(
+                    employer=employer,
+                    consent_type=consent_type,
+                    policy_version=policy_version,
+                    authorized=authorized,
+                    confirmed_read=confirmed_read,
+                )
+            )
+        return self.save(profile)
 
     def save(self, profile: UserProfile) -> UserProfile:
         profile = _ensure_ids(profile)

@@ -1113,6 +1113,25 @@
   function redactPersonalInformation(value) {
     return (value || "").replace(EMAIL_RE, "[redacted-email]").replace(PHONE_RE, "[redacted-phone]");
   }
+  function recordStartDiagnostic(entry) {
+    const redacted = {
+      documentId: entry.documentId,
+      sessionId: entry.sessionId,
+      previousState: entry.previousState,
+      newState: entry.newState,
+      workflowStage: entry.workflowStage,
+      evidence: entry.evidence.map((item) => redactPersonalInformation(item)),
+      discoveredFields: entry.discoveredFields,
+      resolvedFields: entry.resolvedFields,
+      verifiedFields: entry.verifiedFields,
+      navigationDecision: entry.navigationDecision,
+      blockingReason: redactPersonalInformation(entry.blockingReason)
+    };
+    try {
+      console.info("[katomation-start]", JSON.stringify(redacted));
+    } catch {
+    }
+  }
   function recordFieldDiagnostic(entry) {
     const redacted = {
       detectedQuestion: redactPersonalInformation(entry.detectedQuestion),
@@ -1129,6 +1148,290 @@
     }
   }
 
+  // src/automation/dateFill.ts
+  var MONTH_NAMES = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december"
+  ];
+  function padMonth(value) {
+    return String(value).padStart(2, "0");
+  }
+  function parseMonthYear(value) {
+    const text = (value || "").trim();
+    if (!text || /present|current|now/i.test(text)) {
+      return null;
+    }
+    const iso = text.match(/^(\d{4})-(\d{2})(?:-\d{2})?$/);
+    if (iso?.[1] && iso[2]) {
+      return { year: iso[1], month: iso[2] };
+    }
+    const slash = text.match(/^(\d{1,2})\/(\d{4})$/);
+    if (slash?.[1] && slash[2]) {
+      return { month: padMonth(Number(slash[1])), year: slash[2] };
+    }
+    const named = text.match(/^([A-Za-z]+)\.?\s+(\d{4})$/);
+    const namedMonth = named?.[1];
+    const namedYear = named?.[2];
+    if (namedMonth && namedYear) {
+      const index = MONTH_NAMES.findIndex((name) => name.startsWith(namedMonth.toLowerCase().slice(0, 3)));
+      if (index >= 0) {
+        return { month: padMonth(index + 1), year: namedYear };
+      }
+    }
+    const yearOnly = text.match(/^(\d{4})$/);
+    if (yearOnly?.[1]) {
+      return { month: "", year: yearOnly[1] };
+    }
+    return null;
+  }
+  function formatMonthYear(value) {
+    if (value.month && value.year) {
+      return `${value.month}/${value.year}`;
+    }
+    return value.year || "";
+  }
+  function dateRoot(el) {
+    return el.closest('[data-automation-id^="formField-"]') || el.closest('[data-automation-id*="date" i]') || el.closest("fieldset, div") || el;
+  }
+  function monthInput(root) {
+    return root.querySelector(
+      'input[data-automation-id="dateSectionMonth-input"], input[aria-label*="month" i], input[placeholder*="MM" i], input[id*="month" i]'
+    );
+  }
+  function yearInput(root) {
+    return root.querySelector(
+      'input[data-automation-id="dateSectionYear-input"], input[aria-label*="year" i], input[placeholder*="YYYY" i], input[id*="year" i]'
+    );
+  }
+  function isDateWidget(el) {
+    const root = dateRoot(el);
+    if (monthInput(root) && yearInput(root)) {
+      return true;
+    }
+    if (el instanceof HTMLInputElement && (el.type === "month" || el.type === "date")) {
+      return true;
+    }
+    const hint = `${el.getAttribute("placeholder") || ""} ${el.getAttribute("aria-label") || ""} ${el.getAttribute("data-automation-id") || ""}`;
+    return /mm\s*\/\s*yyyy|datesection/i.test(hint);
+  }
+  function readMonthYear(el) {
+    const root = dateRoot(el);
+    const month = monthInput(root);
+    const year = yearInput(root);
+    if (month && year) {
+      const monthValue = (month.value || "").trim();
+      const yearValue = (year.value || "").trim();
+      if (!monthValue && !yearValue) {
+        return "";
+      }
+      if (monthValue && yearValue) {
+        return `${monthValue.padStart(2, "0")}/${yearValue}`;
+      }
+      return `${monthValue}${yearValue}`.trim();
+    }
+    if (el instanceof HTMLInputElement) {
+      return (el.value || "").trim();
+    }
+    return "";
+  }
+  function setNative(input, value) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (setter) {
+      setter.call(input, value);
+    } else {
+      input.value = value;
+    }
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.dispatchEvent(new Event("blur", { bubbles: true }));
+  }
+  function acceptedMonthYear(el, expected) {
+    const current = parseMonthYear(readMonthYear(el));
+    if (!current) {
+      return false;
+    }
+    if (expected.year && current.year !== expected.year) {
+      return false;
+    }
+    if (expected.month && current.month !== expected.month) {
+      return false;
+    }
+    return Boolean(current.year);
+  }
+  async function fillDateControl(el, value) {
+    if (/present|current|now/i.test(value)) {
+      const root2 = dateRoot(el);
+      const month2 = monthInput(root2);
+      const year2 = yearInput(root2);
+      if (month2 && year2) {
+        return false;
+      }
+      if (el instanceof HTMLInputElement) {
+        setNative(el, "Present");
+        return /present/i.test(el.value);
+      }
+      return false;
+    }
+    const parsed = parseMonthYear(value);
+    if (!parsed || !parsed.year) {
+      return false;
+    }
+    const root = dateRoot(el);
+    const month = monthInput(root);
+    const year = yearInput(root);
+    if (month && year) {
+      if (parsed.month) {
+        setNative(month, parsed.month);
+        if (month.value !== parsed.month && month.value !== String(Number(parsed.month))) {
+          setNative(month, String(Number(parsed.month)));
+        }
+      }
+      setNative(year, parsed.year);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      return acceptedMonthYear(el, parsed);
+    }
+    if (el instanceof HTMLInputElement && el.type === "month") {
+      setNative(el, `${parsed.year}-${parsed.month || "01"}`);
+      return el.value.startsWith(parsed.year) && (!parsed.month || el.value.endsWith(parsed.month));
+    }
+    if (el instanceof HTMLInputElement && el.type === "date") {
+      return false;
+    }
+    if (el instanceof HTMLInputElement) {
+      const placeholder = `${el.placeholder || ""} ${el.getAttribute("aria-label") || ""}`;
+      const formatted = /yyyy-mm/i.test(placeholder) ? `${parsed.year}-${parsed.month}` : formatMonthYear(parsed);
+      setNative(el, formatted);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      return acceptedMonthYear(el, parsed) || el.value === formatted;
+    }
+    return false;
+  }
+
+  // src/automation/degreeMatch.ts
+  var DEGREE_HINT = /bachelor|b\.?\s*tech|btech|b\.?\s*e\.?\b|beng|b\.?\s*eng|b\.?\s*s\.?\b|bsc|mba|m\.?\s*tech|master of|degree/i;
+  function norm(value) {
+    return (value || "").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  function looksLikeDegree(value) {
+    return DEGREE_HINT.test(value || "");
+  }
+  function degreeFamily(value) {
+    const text = norm(value);
+    const compact = text.replace(/\./g, "");
+    if (!text) {
+      return "";
+    }
+    if (/\bb\.?\s*tech\b|\bbtech\b|bachelor of technology/.test(text) || /\bbtech\b|bachelor of technology/.test(compact)) {
+      return "btech";
+    }
+    if (/bachelor of engineering|\bbeng\b|\bb\.?\s*eng\b|\bb\.e\.?\b|(^|\s)be(\s|$)/.test(text) || /\bbeng\b|(^|\s)be(\s|$)/.test(compact)) {
+      return "be";
+    }
+    if (/bachelor of science|\bbsc\b|\bb\.?\s*sc\b|\bb\.s\.?\b|(^|\s)bs(\s|$)|\(bs\)/.test(text) || /\bbsc\b|(^|\s)bs(\s|$)/.test(compact)) {
+      return "bs";
+    }
+    if (/bachelor of arts|\bba\b|\bb\.a\.?\b/.test(text)) {
+      return "ba";
+    }
+    if (/bachelor of commerce|\bbcom\b|\bb\.com\b/.test(text)) {
+      return "bcom";
+    }
+    if (/\bmba\b|master of business/.test(text)) {
+      return "mba";
+    }
+    if (/\bm\.?\s*tech\b|\bmtech\b|master of technology/.test(text)) {
+      return "mtech";
+    }
+    if (/master of science|\bmsc\b|\bm\.s\.?\b/.test(text)) {
+      return "ms";
+    }
+    if (/bachelor'?s?( degree)?$|^bachelors?( degree)?$|^undergraduate( degree)?$/.test(text)) {
+      return "bachelor";
+    }
+    if (text.includes("bachelor") && !/(science|arts|commerce|technology|engineering)/.test(text)) {
+      return "bachelor";
+    }
+    return "";
+  }
+  function degreeRank(option, verifiedFamily) {
+    const family = degreeFamily(option);
+    const label = norm(option);
+    if (verifiedFamily === "btech") {
+      if (family === "btech" && /\bb\.?\s*tech\b|\bbtech\b/.test(label)) {
+        return [0, 0];
+      }
+      if (family === "btech") {
+        return [0, 1];
+      }
+      if (family === "be") {
+        return [1, 0];
+      }
+      if (family === "bachelor") {
+        return [2, 0];
+      }
+      return null;
+    }
+    if (verifiedFamily === "be") {
+      if (family === "be") {
+        return [0, 0];
+      }
+      if (family === "btech") {
+        return [1, 0];
+      }
+      if (family === "bachelor") {
+        return [2, 0];
+      }
+      return null;
+    }
+    if (verifiedFamily) {
+      if (family === verifiedFamily) {
+        return [0, 0];
+      }
+      if (["bs", "ba", "bcom"].includes(verifiedFamily) && family === "bachelor") {
+        return [1, 0];
+      }
+      return null;
+    }
+    return null;
+  }
+  function matchDegreeOption(answer, options) {
+    const target = norm(answer);
+    if (!target || options.length === 0) {
+      return null;
+    }
+    const exact = options.find((option) => norm(option) === target);
+    if (exact) {
+      return exact;
+    }
+    const family = degreeFamily(answer);
+    const ranked = options.map((option) => ({ option, rank: degreeRank(option, family) })).filter((item) => item.rank !== null).sort((left, right) => left.rank[0] - right.rank[0] || left.rank[1] - right.rank[1]);
+    const best = ranked[0];
+    if (best) {
+      return best.option;
+    }
+    return null;
+  }
+  function degreeMatches(option, desired) {
+    if (!looksLikeDegree(option) && !looksLikeDegree(desired)) {
+      return false;
+    }
+    if (norm(option) === norm(desired)) {
+      return true;
+    }
+    const matched = matchDegreeOption(desired, [option]);
+    return Boolean(matched);
+  }
+
   // src/automation/controlDispatcher.ts
   var SOURCE_EQUIVALENTS = [
     "company careers site",
@@ -1141,6 +1444,21 @@
     "career portal",
     "company career site"
   ];
+  function isCareerFairOption(value) {
+    return /\b(career fair|job fair|campus fair|university fair|recruiting event|career event)\b/i.test(value);
+  }
+  function isCareersSiteOption(value) {
+    const text = value.trim().toLowerCase();
+    if (!text || isCareerFairOption(text)) {
+      return false;
+    }
+    if (SOURCE_EQUIVALENTS.includes(text)) {
+      return true;
+    }
+    return /\b((company |corporate |employer )?(careers?|career) (site|website|page|portal)|company website|corporate website|employer website)\b/i.test(
+      text
+    ) || /\b[\w.&-]+ career page\b/i.test(text);
+  }
   var PLACEHOLDER = /^(select|select\.\.\.|select one|choose|choose\.\.\.|search|type to search|--|-|n\/a|0 items selected)?$/i;
   function textOf(el) {
     return (el?.textContent || "").replace(/\s+/g, " ").trim();
@@ -1190,9 +1508,15 @@
     if (left === right) {
       return true;
     }
-    const desiredIsSource = SOURCE_EQUIVALENTS.some((item) => right === item || right.includes(item));
-    if (desiredIsSource && SOURCE_EQUIVALENTS.some((item) => left === item || left.includes(item))) {
-      return true;
+    const desiredIsSource = isCareersSiteOption(right) || SOURCE_EQUIVALENTS.some((item) => right === item);
+    if (desiredIsSource) {
+      if (/^(company website|corporate website|employer website|website|job board|social media|other|source|job sites)$/i.test(left)) {
+        return false;
+      }
+      return isCareersSiteOption(left);
+    }
+    if (isCareerFairOption(left) || isCareerFairOption(right)) {
+      return left === right;
     }
     if (right === "yes" || right === "true") {
       return left === "yes" || left.startsWith("yes");
@@ -1205,6 +1529,9 @@
     }
     if (right.includes("+91") || right === "91" || right.includes("india")) {
       return left.includes("+91") || left.includes("india") || left === "91";
+    }
+    if (looksLikeDegree(left) || looksLikeDegree(right)) {
+      return degreeMatches(option, desired) || degreeMatches(desired, option);
     }
     return left.includes(right) || right.includes(left);
   }
@@ -1247,13 +1574,16 @@
     if (el instanceof HTMLInputElement && (el.type === "date" || el.type === "month")) {
       return "date";
     }
+    if (isDateWidget(el)) {
+      return "date";
+    }
     const role = (el.getAttribute("role") || "").toLowerCase();
     const hasPopup = (el.getAttribute("aria-haspopup") || "").toLowerCase();
     const autocomplete = (el.getAttribute("aria-autocomplete") || "").toLowerCase();
     const widget = `${el.getAttribute("data-automation-id") || ""} ${el.getAttribute("data-uxi-widget-type") || ""} ${el.closest("[data-uxi-widget-type]")?.getAttribute("data-uxi-widget-type") || ""}`.toLowerCase();
     const listbox = nearbyListbox(el);
-    const buttonText2 = textOf(el);
-    const looksDropdown = role === "combobox" || role === "listbox" || hasPopup === "listbox" || hasPopup === "menu" || hasPopup === "tree" || autocomplete === "list" || autocomplete === "both" || /select|dropdown|combobox|multiselect|prompt|selectinput|phone-device-type|phonetype/.test(widget) || Boolean(listbox) || el instanceof HTMLInputElement && questionLooksLikeDropdown(el) || el.tagName.toLowerCase() === "button" && (questionLooksLikeDropdown(el) || PLACEHOLDER.test(buttonText2) || /select one/i.test(buttonText2));
+    const buttonText3 = textOf(el);
+    const looksDropdown = role === "combobox" || role === "listbox" || hasPopup === "listbox" || hasPopup === "menu" || hasPopup === "tree" || autocomplete === "list" || autocomplete === "both" || /select|dropdown|combobox|multiselect|prompt|selectinput|phone-device-type|phonetype/.test(widget) || Boolean(listbox) || el instanceof HTMLInputElement && questionLooksLikeDropdown(el) || el.tagName.toLowerCase() === "button" && (questionLooksLikeDropdown(el) || PLACEHOLDER.test(buttonText3) || /select one/i.test(buttonText3));
     if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && (el.readOnly || el.disabled) && !looksDropdown) {
       return "readonly";
     }
@@ -1278,24 +1608,40 @@
     }
     return "unknown";
   }
-  function optionNodes(doc) {
+  function optionNodes(doc, control) {
+    const roots = [];
+    if (control) {
+      const list = nearbyListbox(control);
+      if (list) {
+        roots.push(list);
+      }
+      const owned = control.getAttribute("aria-controls") || control.getAttribute("aria-owns");
+      if (owned) {
+        const node = doc.getElementById(owned);
+        if (node) {
+          roots.push(node);
+        }
+      }
+    }
+    const scope = roots[0] || doc;
     return Array.from(
-      doc.querySelectorAll(
+      scope.querySelectorAll(
         '[role="option"], [role="treeitem"], [data-automation-id="promptOption"], [data-automation-id*="promptOption"], [data-automation-id="menuItem"], [role="listbox"] li, [role="menu"] [role="menuitem"], .select-option'
       )
     ).filter(visible);
   }
-  async function waitForOptions(doc, timeoutMs = 1600, previous = []) {
+  async function waitForOptions(doc, timeoutMs = 1600, previous = [], control) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      const options = optionNodes(doc);
+      const options = optionNodes(doc, control);
       const labels = options.map((opt) => optionLabel(opt));
       if (options.length > 0 && (previous.length === 0 || labels.some((label) => !previous.includes(label)))) {
         return options;
       }
       await new Promise((resolve) => setTimeout(resolve, 40));
     }
-    return optionNodes(doc);
+    const scoped = optionNodes(doc, control);
+    return scoped.length > 0 ? scoped : optionNodes(doc);
   }
   function optionLabel(el) {
     return textOf(el) || el.getAttribute("aria-label") || "";
@@ -1344,7 +1690,11 @@
   }
   async function fillNativeSelect(select, value) {
     const options = Array.from(select.options);
-    const match = options.find((opt) => opt.text.trim() === value || opt.value === value) || options.find((opt) => sourceMatches(opt.text, value) || sourceMatches(opt.value, value));
+    const degreeChoice = looksLikeDegree(value) ? matchDegreeOption(
+      value,
+      options.map((opt) => opt.text.trim()).filter(Boolean)
+    ) : null;
+    const match = options.find((opt) => opt.text.trim() === value || opt.value === value) || (degreeChoice ? options.find((opt) => opt.text.trim() === degreeChoice) : void 0) || options.find((opt) => sourceMatches(opt.text, value) || sourceMatches(opt.value, value));
     if (!match) {
       return false;
     }
@@ -1417,22 +1767,24 @@
     return matched > 0;
   }
   function pickOption(options, value, allowCategory = false) {
-    return options.find((opt) => optionLabel(opt).toLowerCase() === value.toLowerCase()) || options.find((opt) => (allowCategory || !isCategoryOption(opt)) && sourceMatches(optionLabel(opt), value));
+    const labels = options.map((opt) => optionLabel(opt));
+    const degreeChoice = looksLikeDegree(value) ? matchDegreeOption(value, labels) : null;
+    return options.find((opt) => optionLabel(opt).toLowerCase() === value.toLowerCase()) || (degreeChoice ? options.find((opt) => optionLabel(opt) === degreeChoice) : void 0) || options.find((opt) => (allowCategory || !isCategoryOption(opt)) && sourceMatches(optionLabel(opt), value));
   }
   async function fillDropdown(doc, el, value, searchable) {
     const control = el;
     control.click();
-    let options = await waitForOptions(doc);
+    let options = await waitForOptions(doc, 1600, [], control);
     if (searchable && el instanceof HTMLInputElement && !el.readOnly) {
       setNativeValue(el, value);
       await new Promise((resolve) => setTimeout(resolve, 80));
-      const filtered = await waitForOptions(doc, 800);
+      const filtered = await waitForOptions(doc, 800, [], control);
       if (filtered.length > 0 && pickOption(filtered, value)) {
         options = filtered;
       } else if (filtered.length === 0 || !pickOption(filtered, value)) {
         setNativeValue(el, "");
         await new Promise((resolve) => setTimeout(resolve, 80));
-        const resetOptions = await waitForOptions(doc, 600);
+        const resetOptions = await waitForOptions(doc, 600, [], control);
         if (resetOptions.length > 0) {
           options = resetOptions;
         } else if (filtered.length > 0) {
@@ -1446,9 +1798,9 @@
         (opt) => isCategoryOption(opt) || /website|career|company|corporate|portal/.test(optionLabel(opt).toLowerCase())
       );
       for (const category of categories) {
-        const before = optionNodes(doc).map((opt) => optionLabel(opt));
+        const before = optionNodes(doc, control).map((opt) => optionLabel(opt));
         category.click();
-        const nested = await waitForOptions(doc, 900, before);
+        const nested = await waitForOptions(doc, 900, before, control);
         match = pickOption(nested, value) || nested.find((opt) => sourceMatches(optionLabel(opt), value) && !isCategoryOption(opt));
         if (match) {
           break;
@@ -1468,7 +1820,7 @@
       el.dataset.selected = optionText;
     }
     const selected = readControlValue(control) || selectedValue(control);
-    const listOpen = optionNodes(doc).length > 0 && control.getAttribute("aria-expanded") === "true";
+    const listOpen = optionNodes(doc, control).length > 0 && control.getAttribute("aria-expanded") === "true";
     if (listOpen && !valueAccepted(control, optionText) && !valueAccepted(control, value)) {
       return false;
     }
@@ -1495,9 +1847,8 @@
     if (kind === "checkbox") {
       return fillCheckbox(el, value);
     }
-    if (kind === "date" && el instanceof HTMLInputElement) {
-      setNativeValue(el, value);
-      return el.value === value;
+    if (kind === "date") {
+      return fillDateControl(el, value);
     }
     if (kind === "custom-dropdown" || kind === "hierarchical-dropdown" || kind === "searchable-dropdown") {
       const searchable = kind === "searchable-dropdown" || el instanceof HTMLInputElement && !el.readOnly;
@@ -1507,6 +1858,9 @@
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
         if (el.readOnly || el.disabled) {
           return Boolean(el.value);
+        }
+        if (isDateWidget(el) || /^\d{1,2}\/\d{4}$/.test(value) || /^\d{4}-\d{2}$/.test(value)) {
+          return fillDateControl(el, value);
         }
         setNativeValue(el, value);
         return el.value === value;
@@ -1533,6 +1887,9 @@
     }
     if (kind === "select" || kind === "multiselect") {
       return selectedValue(el);
+    }
+    if (kind === "date") {
+      return readMonthYear(el);
     }
     if (kind === "custom-dropdown" || kind === "searchable-dropdown" || kind === "hierarchical-dropdown") {
       const promptValue = workdayPromptSelection(el);
@@ -1701,6 +2058,83 @@
     const name = el.getAttribute("name") || "";
     return name.replace(/[_-]+/g, " ").trim();
   }
+  function precedingLabel(el) {
+    let node = el.previousElementSibling;
+    while (node) {
+      const tag = node.tagName.toLowerCase();
+      if (tag === "label" || node.getAttribute("data-automation-id") === "formLabel") {
+        const text = textOf2(node);
+        if (text) {
+          return text;
+        }
+      }
+      if (["input", "textarea", "select", "button"].includes(tag)) {
+        break;
+      }
+      node = node.previousElementSibling;
+    }
+    return "";
+  }
+  function uniqueSelector(el) {
+    const doc = el.ownerDocument;
+    const idAttr = el.getAttribute("id");
+    if (idAttr) {
+      const selector = `#${cssEscape2(idAttr)}`;
+      try {
+        if (doc.querySelectorAll(selector).length === 1) {
+          return selector;
+        }
+      } catch {
+      }
+    }
+    const automationId = el.getAttribute("data-automation-id");
+    if (automationId) {
+      const selector = `[data-automation-id="${cssEscape2(automationId)}"]`;
+      try {
+        if (doc.querySelectorAll(selector).length === 1) {
+          return selector;
+        }
+      } catch {
+      }
+    }
+    const name = el.getAttribute("name");
+    if (name) {
+      const selector = `${el.tagName.toLowerCase()}[name="${cssEscape2(name)}"]`;
+      try {
+        if (doc.querySelectorAll(selector).length === 1) {
+          return selector;
+        }
+      } catch {
+      }
+    }
+    if (el.classList.length > 0) {
+      const selector = `${el.tagName.toLowerCase()}.${Array.from(el.classList).map((value) => cssEscape2(value)).join(".")}`;
+      try {
+        if (doc.querySelectorAll(selector).length === 1) {
+          return selector;
+        }
+      } catch {
+      }
+    }
+    const parts = [];
+    let node = el;
+    while (node && node !== doc.documentElement) {
+      const parent = node.parentElement;
+      if (!parent) {
+        break;
+      }
+      const tag = node.tagName.toLowerCase();
+      const siblings = Array.from(parent.children).filter((child) => child.tagName === node.tagName);
+      const index = siblings.indexOf(node) + 1;
+      parts.unshift(`${tag}:nth-of-type(${index})`);
+      if (parent.id) {
+        parts.unshift(`#${cssEscape2(parent.id)}`);
+        break;
+      }
+      node = parent;
+    }
+    return parts.join(" > ");
+  }
   function workdayFieldLabel(el) {
     const formField = el.closest('[data-automation-id^="formField-"]') || el.closest("[data-fkit-id]") || el.closest('[data-automation-id="previousWorker"]');
     if (!formField) {
@@ -1749,6 +2183,10 @@
     if (wrapping && textOf2(wrapping) && type !== "radio") {
       return textOf2(wrapping);
     }
+    const previous = precedingLabel(el);
+    if (previous) {
+      return previous;
+    }
     const placeholder = el.getAttribute("placeholder");
     if (placeholder?.trim()) {
       return placeholder.trim();
@@ -1756,22 +2194,46 @@
     const name = el.getAttribute("name") || el.getAttribute("id") || "";
     const nearby = el.closest("div,fieldset,li,section,p");
     if (nearby) {
-      const legend = nearby.querySelector("legend, label, .label, [data-label]");
-      if (textOf2(legend)) {
-        return textOf2(legend);
+      const labels = Array.from(nearby.querySelectorAll("legend, label, .label, [data-label]")).filter((label) => textOf2(label));
+      if (labels.length === 1) {
+        return textOf2(labels[0]);
       }
     }
     return name.replace(/[_-]+/g, " ").trim();
   }
-  function sectionContextFor(el) {
-    const record = el.closest(
-      '[data-automation-id*="workExperience"], [data-automation-id*="education"], [data-record="employment"], [data-record="education"], .experience-entry, .education-entry'
+  function numberedRecordContainer(el) {
+    const attributed = el.closest(
+      '[data-automation-id^="workExperience-"], [data-automation-id^="education-"], [data-automation-id*="workExperience-"], [data-automation-id*="education-"], [data-record="employment"], [data-record="education"], [data-record="website"], .experience-entry, .education-entry, .website-entry'
     );
+    if (attributed && visible2(attributed) && !/Section$/i.test(attributed.getAttribute("data-automation-id") || "")) {
+      return attributed;
+    }
+    const page = el.closest('.page, [data-step], [data-automation-id="myExperiencePage"], [data-automation-id="myInformationPage"]');
+    let node = el.parentElement;
+    while (node) {
+      if (page && !page.contains(node) && node !== page) {
+        break;
+      }
+      const headings = Array.from(node.querySelectorAll("h3,h4,legend")).filter(visible2).map((heading) => textOf2(heading));
+      const numbered = headings.filter((heading) => /^(work experience|education)\s*\d+/i.test(heading));
+      if (numbered.length === 1 && node.querySelector("input, textarea, select")) {
+        return node;
+      }
+      if (page && node === page) {
+        break;
+      }
+      node = node.parentElement;
+    }
+    const website = el.closest('[data-automation-id*="website"], [data-section="websites"]');
+    return website && visible2(website) ? website : null;
+  }
+  function sectionContextFor(el) {
+    const record = numberedRecordContainer(el);
     if (record) {
       const heading2 = record.querySelector("h1,h2,h3,h4,legend,[data-section-title]");
-      const company = record.querySelector('input[id*="company" i], input[name*="company" i], input.company')?.value || "";
-      const title = record.querySelector('input[id*="title" i], input[name*="title" i], input[id*="jobTitle" i], input.title')?.value || "";
-      const school = record.querySelector('input[id*="school" i], input[name*="school" i], input[id*="institution" i], input.school')?.value || "";
+      const company = record.querySelector('input[id*="company" i], input[name*="company" i], input.company, [data-automation-id="company"]')?.value || "";
+      const title = record.querySelector('input[id*="title" i], input[name*="title" i], input[id*="jobTitle" i], input.title, [data-automation-id="jobTitle"]')?.value || "";
+      const school = record.querySelector('input[id*="school" i], input[name*="school" i], input[id*="institution" i], input.school, [data-automation-id="school"]')?.value || "";
       return [textOf2(heading2), company, title, school, record.getAttribute("data-automation-id") || ""].filter(Boolean).join(" | ").slice(0, 180);
     }
     const section = el.closest("section, fieldset, [data-section], form, article");
@@ -1834,12 +2296,22 @@
     if (type === "contenteditable") {
       return textOf2(el);
     }
+    if (type === "month" || type === "date") {
+      return readControlValue(el);
+    }
     return (el.value || "").trim();
   }
   function requiredOf(el) {
     const question = questionTextFor(el.ownerDocument, el);
     const formField = el.closest('[data-automation-id^="formField-"]');
     const formLabel = textOf2(formField?.querySelector('[data-automation-id="formLabel"], label, legend'));
+    const optionalAttachment = /additional attachment|optional attachment|cover letter/i.test(`${question} ${formLabel} ${el.closest("[data-section], section, div")?.textContent?.slice(0, 80) || ""}`);
+    if (optionalAttachment && !el.hasAttribute("required") && el.getAttribute("aria-required") !== "true") {
+      return false;
+    }
+    if (el.type === "file" && /resume|cv|curriculum/i.test(`${question} ${formLabel}`)) {
+      return true;
+    }
     return el.hasAttribute("required") || el.getAttribute("aria-required") === "true" || /\*/.test(question) || /\*/.test(formLabel) || Boolean(formField?.querySelector('[aria-required="true"], .required, abbr[title*="required" i]'));
   }
   function emailLooksInvalid(question, value) {
@@ -1907,6 +2379,10 @@
         if (el.tagName.toLowerCase() === "input" && SKIP_INPUT_TYPES.has((el.type || "").toLowerCase())) {
           continue;
         }
+        const automationId = (el.getAttribute("data-automation-id") || "").toLowerCase();
+        if (automationId.includes("datesectionyear")) {
+          continue;
+        }
         const owner = el.ownerDocument || doc;
         const question = questionTextFor(owner, el);
         const idAttr = el.getAttribute("id");
@@ -1922,7 +2398,7 @@
           visibility: visible2(el),
           enabled: !el.disabled && el.getAttribute("aria-disabled") !== "true",
           validation_status: el.getAttribute("aria-invalid") === "true" || Boolean(el.closest('[data-automation-id*="error"], .error, .field-error')) || emailLooksInvalid(question || id, currentValue(el, type)) ? "invalid" : "unknown",
-          selector: idAttr ? `#${cssEscape2(idAttr)}` : "",
+          selector: type === "radio" ? idAttr ? uniqueSelector(el) : "" : uniqueSelector(el),
           manual_edit: wasManuallyEdited(id, el)
         });
       }
@@ -1941,11 +2417,34 @@
       return field.visibility && field.enabled;
     });
   }
-  function extractJobText(doc) {
+  function titleCaseEmployer(value) {
+    return value.split(/[\s_-]+/).filter(Boolean).map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join(" ");
+  }
+  function employerFromWorkdayHost(hostname) {
+    const host = hostname.toLowerCase();
+    const tenant = host.match(/^([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com$/)?.[1] || host.match(/^([a-z0-9-]+)\.myworkdayjobs\.com$/)?.[1] || "";
+    if (!tenant || /^(www|wd\d+)$/.test(tenant)) {
+      return "";
+    }
+    return titleCaseEmployer(tenant);
+  }
+  function employerFromMetadata(doc) {
+    const meta = doc.querySelector('meta[property="og:site_name"]')?.getAttribute("content") || doc.querySelector('meta[name="application-name"]')?.getAttribute("content") || doc.querySelector('meta[name="author"]')?.getAttribute("content") || "";
+    return meta.replace(/\s+/g, " ").trim();
+  }
+  function extractJobText(doc, url = "") {
     const title = textOf2(doc.querySelector("h1")) || textOf2(doc.querySelector("[data-job-title]")) || doc.title;
-    const company = textOf2(doc.querySelector("[data-company]")) || textOf2(doc.querySelector(".company")) || "";
+    const pageUrl = url || doc.location?.href || "";
+    let hostname = "";
+    try {
+      hostname = pageUrl ? new URL(pageUrl).hostname : "";
+    } catch {
+      hostname = "";
+    }
+    const company = textOf2(doc.querySelector("[data-company]")) || textOf2(doc.querySelector(".company")) || textOf2(doc.querySelector('[data-automation-id="company"], [data-automation-id="jobPostingCompany"], [data-automation-id="companyName"]')) || employerFromMetadata(doc) || textOf2(doc.querySelector('img[alt*="logo" i], img[alt*="careers" i]'))?.replace(/\s+(logo|careers).*$/i, "").trim() || employerFromWorkdayHost(hostname) || "";
     const description = textOf2(doc.querySelector("[data-job-description], #job-description, .job-description, article")) || textOf2(doc.body).slice(0, 8e3);
-    return { company, title, text: description };
+    const location2 = textOf2(doc.querySelector('[data-job-location], [data-automation-id="jobLocation"], [data-automation-id="locations"]')) || (textOf2(doc.body).match(/\blocations?\s*[:\-]\s*([^\n|]{3,80})/i)?.[1] || "").trim();
+    return { company, title, text: description, location: location2 };
   }
   function detectCaptchaOrMfa(doc) {
     const text = textOf2(doc.body).toLowerCase();
@@ -1966,15 +2465,29 @@
     return Boolean(password && loginText);
   }
 
-  // src/automation/formDetector.ts
-  var APPLICATION_HINTS = /my information|personal (details|information)|contact information|application questions|work experience|voluntary disclosure|review( your)? application|^review$|job application|candidate home/i;
-  var FORM_FIELD_HINTS = /first name|last name|legal name|email|phone|city|how did you hear|previously worked|authorized to work|years of experience/i;
-  var RESUME_UPLOAD_HINTS = /upload (your )?(resume|cv)|autofill with resume|resume\/cv|attach (your )?(resume|cv)|drop (your )?(resume|cv|files)|select files|choose file/i;
-  var RESUME_UPLOAD_IN_PROGRESS_HINTS = /uploading (your )?(resume|cv|file)|upload in progress|sending (your )?(resume|cv)|please wait.{0,24}upload/i;
-  var RESUME_UPLOAD_SUCCESS_HINTS = /successfully uploaded!?|upload(ed)? successfully|upload complete|resume uploaded|cv uploaded|file uploaded successfully/i;
-  var RESUME_PROCESSING_HINTS = /processing (your )?(resume|cv)|parsing (your )?(resume|cv)|extracting (resume|cv)|please wait.{0,40}(resume|cv|process)|(resume|cv).{0,24}(processing|parsing)/i;
-  var UPLOADED_FILE_NAME = /\b[\w.-]+\.(pdf|docx?|rtf|txt)\b/i;
-  var PLACEHOLDER_VALUES = /^(select|select\.\.\.|select one|choose|choose\.\.\.|search|type to search|--|-|n\/a|0 items selected)$/i;
+  // src/automation/stageDetection.ts
+  var STAGE_LABELS = {
+    resume_upload: "Autofill with Resume",
+    my_information: "My Information",
+    my_experience: "My Experience",
+    application_questions: "Application Questions",
+    voluntary_disclosures: "Voluntary Disclosures",
+    review: "Review"
+  };
+  var PAGE_CONTAINERS = [
+    { kind: "my_information", selector: '[data-automation-id="contactInformationPage"], [data-automation-id="myInformationPage"], [data-step="info"]' },
+    { kind: "my_experience", selector: '[data-automation-id="myExperiencePage"], [data-step="experience"]' },
+    { kind: "application_questions", selector: '[data-automation-id="applicationQuestionsPage"], [data-step="questions"]' },
+    {
+      kind: "voluntary_disclosures",
+      selector: '[data-automation-id="voluntaryDisclosuresPage"], [data-automation-id="selfIdentificationPage"], [data-step="voluntary"]'
+    },
+    { kind: "review", selector: '[data-automation-id="reviewPage"], [data-automation-id="reviewJobApplicationPage"], [data-step="review"], [data-review-audit]' },
+    { kind: "resume_upload", selector: '[data-step="upload"]' }
+  ];
+  function textOf3(el) {
+    return (el?.textContent || "").replace(/\s+/g, " ").trim();
+  }
   function visible3(el) {
     let current = el;
     while (current) {
@@ -1990,9 +2503,239 @@
     }
     return true;
   }
+  function searchableDocuments(doc) {
+    const documents = [doc];
+    for (const frame of Array.from(doc.querySelectorAll("iframe"))) {
+      try {
+        const child = frame.contentDocument;
+        if (child) {
+          documents.push(...searchableDocuments(child));
+        }
+      } catch {
+      }
+    }
+    return documents;
+  }
+  function inProgressBar(el) {
+    return Boolean(el.closest('nav, [data-automation-id="progressBar"], [aria-label*="progress" i], [data-jump]'));
+  }
+  function stageHits(text) {
+    const value = text.toLowerCase();
+    return [
+      /autofill with resume|upload (your )?(resume|cv)/.test(value),
+      /my information|contact information/.test(value),
+      /my experience/.test(value),
+      /application questions/.test(value),
+      /voluntary disclosure/.test(value),
+      /\breview\b/.test(value)
+    ].filter(Boolean).length;
+  }
+  function classifyStageLabel(text) {
+    const value = text.replace(/\s+/g, " ").trim();
+    if (!value || value.length > 80 || stageHits(value) !== 1) {
+      return null;
+    }
+    const lower = value.toLowerCase();
+    if (/autofill with resume|upload (your )?(resume|cv)/.test(lower)) {
+      return "resume_upload";
+    }
+    if (/my information|contact information/.test(lower)) {
+      return "my_information";
+    }
+    if (/my experience/.test(lower)) {
+      return "my_experience";
+    }
+    if (/application questions/.test(lower)) {
+      return "application_questions";
+    }
+    if (/voluntary disclosure/.test(lower)) {
+      return "voluntary_disclosures";
+    }
+    if (/^review( your application)?$/.test(lower) || /^review$/.test(lower)) {
+      return "review";
+    }
+    return null;
+  }
+  function visibleNext(doc) {
+    return searchableDocuments(doc).some(
+      (current) => Array.from(current.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]')).some((button) => {
+        if (!visible3(button) || inProgressBar(button)) {
+          return false;
+        }
+        const html = button;
+        if (html.disabled || button.getAttribute("aria-disabled") === "true") {
+          return false;
+        }
+        const text = textOf3(button) || button.getAttribute("aria-label") || "";
+        const automation = `${button.getAttribute("data-automation-id") || ""} ${button.id || ""}`.toLowerCase();
+        return /^(next|continue|save and continue|save & continue|proceed)$/i.test(text) || /pagefooternextbutton|bottom-navigation-next-button|nextbutton/.test(automation);
+      })
+    );
+  }
+  function visibleSubmit(doc) {
+    return searchableDocuments(doc).some(
+      (current) => Array.from(current.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]')).some((button) => {
+        if (!visible3(button) || inProgressBar(button)) {
+          return false;
+        }
+        const text = textOf3(button) || button.getAttribute("aria-label") || "";
+        return /submit application|final submit|^submit$|complete application/i.test(text);
+      })
+    );
+  }
+  function editableFormVisible(doc) {
+    return searchableDocuments(doc).some(
+      (current) => Array.from(
+        current.querySelectorAll(
+          'input:not([type="hidden"]):not([type="file"]):not([type="submit"]):not([type="button"]), select, textarea, [role="combobox"], [data-automation-id="multiselectInputContainer"], [data-automation-id="phone-device-type"], [data-uxi-widget-type="selectinput"]'
+        )
+      ).some((el) => visible3(el) && !inProgressBar(el))
+    );
+  }
+  function visibleContainerKind(doc) {
+    for (const current of searchableDocuments(doc)) {
+      for (const item of PAGE_CONTAINERS) {
+        const node = Array.from(current.querySelectorAll(item.selector)).find((el) => visible3(el));
+        if (node) {
+          return { kind: item.kind, evidence: `visible container ${item.selector}` };
+        }
+      }
+    }
+    return null;
+  }
+  function visibleHeadingKind(doc) {
+    for (const current of searchableDocuments(doc)) {
+      const headings = Array.from(
+        current.querySelectorAll('[data-automation-id="pageHeaderTitleText"], h1, h2, h3')
+      ).filter((el) => visible3(el) && !inProgressBar(el));
+      for (const heading of headings) {
+        const label = textOf3(heading);
+        const kind = classifyStageLabel(label);
+        if (kind) {
+          return { kind, label, evidence: `visible heading "${label}"` };
+        }
+      }
+    }
+    return null;
+  }
+  function activeProgressKind(doc) {
+    for (const current of searchableDocuments(doc)) {
+      const candidates2 = Array.from(
+        current.querySelectorAll(
+          '[data-automation-id="progressBarActiveStep"], [aria-current="step"], [aria-current="true"], [aria-current="page"]'
+        )
+      ).filter((el) => visible3(el));
+      for (const node of candidates2) {
+        const label = textOf3(node);
+        const kind = classifyStageLabel(label);
+        if (kind) {
+          return { kind, label, evidence: `active progress step "${label}"` };
+        }
+      }
+    }
+    return null;
+  }
+  function earlierEditableStage(kind) {
+    return kind === "my_information" || kind === "my_experience" || kind === "application_questions" || kind === "voluntary_disclosures";
+  }
+  function detectActiveStage(doc) {
+    const evidence = [];
+    const hasNext = visibleNext(doc);
+    const hasSubmit = visibleSubmit(doc);
+    const editableForm = editableFormVisible(doc);
+    const container = visibleContainerKind(doc);
+    const heading = visibleHeadingKind(doc);
+    const progress = activeProgressKind(doc);
+    if (container) {
+      evidence.push(container.evidence);
+    }
+    if (heading) {
+      evidence.push(heading.evidence);
+    }
+    if (progress) {
+      evidence.push(progress.evidence);
+    }
+    if (editableForm) {
+      evidence.push("visible editable controls");
+    }
+    if (hasNext) {
+      evidence.push("visible Next control");
+    }
+    if (hasSubmit) {
+      evidence.push("visible Submit control");
+    }
+    let kind = "unknown";
+    if (container && earlierEditableStage(container.kind)) {
+      kind = container.kind;
+    } else if (heading && earlierEditableStage(heading.kind)) {
+      kind = heading.kind;
+    } else if (container?.kind === "resume_upload" || heading?.kind === "resume_upload") {
+      kind = "resume_upload";
+    } else if ((container?.kind === "review" || heading?.kind === "review" || progress?.kind === "review") && hasSubmit && !(editableForm && hasNext)) {
+      kind = "review";
+      evidence.push("positive Review evidence");
+    } else if (progress && progress.kind !== "review") {
+      kind = progress.kind;
+    } else if (heading && heading.kind !== "review") {
+      kind = heading.kind;
+    } else if (container && container.kind !== "review") {
+      kind = container.kind;
+    } else if (editableForm && hasNext) {
+      kind = heading?.kind && heading.kind !== "review" ? heading.kind : "unknown";
+      evidence.push("editable form with Next is not Review");
+    }
+    if (kind === "review" && editableForm && hasNext) {
+      kind = heading?.kind && heading.kind !== "review" ? heading.kind : container?.kind && container.kind !== "review" ? container.kind : "unknown";
+      evidence.push("visible editable form with Next overrides Review");
+    }
+    const reviewActive = kind === "review" && hasSubmit && !(editableForm && hasNext);
+    return {
+      kind,
+      label: kind === "unknown" ? heading?.label || progress?.label || "" : STAGE_LABELS[kind],
+      evidence,
+      editableForm,
+      hasNext,
+      hasSubmit,
+      reviewActive
+    };
+  }
+  function isFinalReviewPage(doc) {
+    return detectActiveStage(doc).reviewActive;
+  }
+
+  // src/automation/formDetector.ts
+  var APPLICATION_HINTS = /my information|my experience|personal (details|information)|contact information|application questions|work experience|voluntary disclosure|review( your)? application|^review$|job application|candidate home/i;
+  var FORM_FIELD_HINTS = /first name|last name|legal name|email|phone|city|how did you hear|previously worked|authorized to work|years of experience|company|job title|degree|school|university|field of study|role description|location/i;
+  var LATER_APPLICATION_PAGE = /my information|my experience|application questions|voluntary disclosure|review( your)? application|^review$/i;
+  var RESUME_UPLOAD_HINTS = /upload (your )?(resume|cv)|resume\/cv|attach (your )?(resume|cv)|drop (your )?(resume|cv|files)|select files|choose file/i;
+  var APPLICATION_CHOICE_HINTS = /start your application|apply manually|use my last application|autofill with resume/i;
+  var RESUME_UPLOAD_IN_PROGRESS_HINTS = /uploading (your )?(resume|cv|file)|upload in progress|sending (your )?(resume|cv)|please wait.{0,24}upload/i;
+  var RESUME_UPLOAD_SUCCESS_HINTS = /successfully uploaded!?|upload(ed)? successfully|upload complete|resume uploaded|cv uploaded|file uploaded successfully/i;
+  var RESUME_PROCESSING_HINTS = /processing (your )?(resume|cv)|parsing (your )?(resume|cv)|extracting (resume|cv)|please wait.{0,40}(resume|cv|process)|(resume|cv).{0,24}(processing|parsing)/i;
+  var UPLOADED_FILE_NAME = /\b[\w.-]+\.(pdf|docx?|rtf|txt)\b/i;
+  var PLACEHOLDER_VALUES = /^(select|select\.\.\.|select one|choose|choose\.\.\.|search|type to search|--|-|n\/a|0 items selected)$/i;
+  function visible4(el) {
+    let current = el;
+    while (current) {
+      const html = current;
+      if (html.hidden || current.getAttribute("aria-hidden") === "true") {
+        return false;
+      }
+      const style = typeof window !== "undefined" ? window.getComputedStyle(html) : null;
+      if (style && (style.display === "none" || style.visibility === "hidden")) {
+        return false;
+      }
+      current = current.parentElement;
+    }
+    return true;
+  }
   function visibleHeading(doc) {
-    const headings = Array.from(doc.querySelectorAll('h1,h2,h3,[data-automation-id="progressBarActiveStep"],[aria-current="step"]'));
-    const visibleHeadings = headings.filter(visible3).map((heading) => (heading.textContent || "").replace(/\s+/g, " ").trim()).filter(Boolean);
+    const detected = detectActiveStage(doc);
+    if (detected.kind !== "unknown" && detected.label) {
+      return detected.label.slice(0, 120);
+    }
+    const headings = Array.from(doc.querySelectorAll('[data-automation-id="pageHeaderTitleText"], h2,h3,h1'));
+    const visibleHeadings = headings.filter(visible4).filter((heading) => !heading.closest('nav, [data-automation-id="progressBar"], [aria-label*="progress" i]')).map((heading) => (heading.textContent || "").replace(/\s+/g, " ").trim()).filter(Boolean);
     const stageHeading = visibleHeadings.find(
       (text) => APPLICATION_HINTS.test(text) || RESUME_UPLOAD_HINTS.test(text) || RESUME_PROCESSING_HINTS.test(text) || RESUME_UPLOAD_SUCCESS_HINTS.test(text)
     );
@@ -2007,7 +2750,7 @@
     const walker = doc.createTreeWalker(doc.body || doc.documentElement, NodeFilter.SHOW_ELEMENT);
     let current = walker.currentNode;
     while (current) {
-      if (visible3(current) && current.childElementCount === 0) {
+      if (visible4(current) && current.childElementCount === 0) {
         const text = (current.textContent || "").replace(/\s+/g, " ").trim();
         if (text) {
           parts.push(text);
@@ -2020,30 +2763,66 @@
   function pageText(doc) {
     return `${visibleHeading(doc)} ${visibleBodyText(doc).slice(0, 6e3)}`;
   }
-  function hasResumeUploadSignals(doc, text) {
-    if (RESUME_UPLOAD_HINTS.test(text)) {
-      return true;
-    }
-    const uploadNodes = Array.from(
-      doc.querySelectorAll(
-        '[data-automation-id*="file-upload"], [data-automation-id*="resumeUpload"], [data-automation-id="applyManually"], [aria-label*="resume" i], [aria-label*="upload resume" i], [aria-label*="upload cv" i]'
-      )
-    );
-    if (uploadNodes.some((node) => visible3(node))) {
-      return true;
-    }
+  function isLaterApplicationPage(heading, text) {
+    return LATER_APPLICATION_PAGE.test(heading) || LATER_APPLICATION_PAGE.test(text.slice(0, 240));
+  }
+  function visibleButtons(doc) {
+    return Array.from(doc.querySelectorAll('button, [role="button"], a[role="button"]')).filter(visible4);
+  }
+  function buttonLabel(el) {
+    return (el.innerText || el.textContent || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+  }
+  function isApplicationChoiceModal(doc) {
+    const labels = visibleButtons(doc).map(buttonLabel);
+    const hasAutofill = labels.some((label) => /^autofill with resume$/i.test(label));
+    const hasManual = labels.some((label) => /apply manually|apply manually/i.test(label));
+    const hasLast = labels.some((label) => /use my last application/i.test(label));
+    const hasFile = Array.from(doc.querySelectorAll('input[type="file"]')).some(visible4);
+    const hasDropzone = Array.from(
+      doc.querySelectorAll('[data-automation-id*="file-upload"], [data-automation-id*="dropzone"], [data-automation-id*="resumeUpload"]')
+    ).some(visible4);
+    return hasAutofill && (hasManual || hasLast) && !hasFile && !hasDropzone || APPLICATION_CHOICE_HINTS.test(visibleHeading(doc)) && hasAutofill && !hasFile && !hasDropzone;
+  }
+  function hasActualUploadControls(doc) {
     const fileInputs = Array.from(doc.querySelectorAll('input[type="file"]'));
-    return fileInputs.some((input) => {
-      const section = input.closest('[data-step="upload"], [data-automation-id="applyFlow"], section, label, div');
+    if (fileInputs.some((input) => {
+      const section = input.closest('[data-step="upload"], [data-automation-id="applyFlow"], [data-automation-id*="file-upload"], section, label, div');
       const context = `${input.getAttribute("aria-label") || ""} ${input.getAttribute("name") || ""} ${input.id || ""} ${section?.textContent || ""}`;
-      const sectionVisible = Boolean(section && visible3(section));
-      return /resume|cv|curriculum/i.test(context) && (visible3(input) || sectionVisible);
-    });
+      return /resume|cv|curriculum|upload/i.test(context) && (visible4(input) || Boolean(section && visible4(section)));
+    })) {
+      return true;
+    }
+    return Array.from(
+      doc.querySelectorAll(
+        '[data-automation-id*="file-upload"], [data-automation-id*="resumeUpload"], [data-automation-id*="dropzone"], [aria-label*="upload resume" i], [aria-label*="upload cv" i]'
+      )
+    ).some(visible4);
+  }
+  function hasResumeUploadSignals(doc, text, heading = "") {
+    if (isApplicationChoiceModal(doc)) {
+      return false;
+    }
+    if (isLaterApplicationPage(heading, text) && hasUploadedFileEvidence(doc, text)) {
+      return false;
+    }
+    if (requiredResumeMissing(doc)) {
+      return true;
+    }
+    if (isLaterApplicationPage(heading, text) && !/upload (your )?(resume|cv)/i.test(heading)) {
+      return false;
+    }
+    if (!hasActualUploadControls(doc)) {
+      return false;
+    }
+    if (RESUME_UPLOAD_HINTS.test(text) || /upload (your )?(resume|cv)|autofill with resume/i.test(heading)) {
+      return true;
+    }
+    return hasActualUploadControls(doc);
   }
   function nextButtonEnabled(doc) {
     const buttons = Array.from(doc.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]'));
     return buttons.some((button) => {
-      if (!visible3(button)) {
+      if (!visible4(button)) {
         return false;
       }
       const html = button;
@@ -2051,23 +2830,70 @@
         return false;
       }
       const text = (html.innerText || button.textContent || button.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
-      return /^(next|continue|save and continue|save & continue|proceed)$/i.test(text);
+      const automation = `${button.getAttribute("data-automation-id") || ""} ${button.id || ""}`.toLowerCase();
+      return /^(next|continue|save and continue|save & continue|proceed)$/i.test(text) || /pagefooternextbutton|bottom-navigation-next-button|nextbutton/.test(automation);
     });
   }
-  function hasUploadedFileEvidence(doc, text) {
+  function optionalAttachmentContext(el) {
+    const context = `${el.getAttribute("aria-label") || ""} ${el.getAttribute("name") || ""} ${el.id || ""} ${el.closest('[data-section], section, [data-automation-id^="formField-"], div')?.textContent?.slice(0, 120) || ""}`;
+    return /additional attachment|optional attachment|cover letter/i.test(context);
+  }
+  function hasUploadedFileEvidence(doc, text = "") {
+    const page = text || pageText(doc);
     const fileInputs = Array.from(doc.querySelectorAll('input[type="file"]'));
-    if (fileInputs.some((input) => (input.files?.length || 0) > 0)) {
-      return true;
-    }
-    if (UPLOADED_FILE_NAME.test(text)) {
+    if (fileInputs.some((input) => !optionalAttachmentContext(input) && (input.files?.length || 0) > 0)) {
       return true;
     }
     const uploadedNodes = Array.from(
       doc.querySelectorAll(
-        '[data-automation-id*="file-upload-item"], [data-automation-id*="uploadedFile"], [data-automation-id*="attachment"], .uploaded-file, .file-name'
+        '[data-automation-id*="file-upload-item"], [data-automation-id*="uploadedFile"], .uploaded-file, .file-name, [data-automation-id*="resume"] [data-automation-id*="attachment"]'
       )
     );
-    return uploadedNodes.some((node) => visible3(node) && Boolean((node.textContent || "").trim()));
+    if (uploadedNodes.some((node) => visible4(node) && UPLOADED_FILE_NAME.test(node.textContent || "") && !optionalAttachmentContext(node))) {
+      return true;
+    }
+    const resumeHeadings = Array.from(doc.querySelectorAll('h2,h3,h4,legend,label,[data-automation-id="formLabel"]')).filter(
+      (heading) => visible4(heading) && /resume\s*\/\s*cv|resume|curriculum vitae/i.test((heading.textContent || "").replace(/\s+/g, " ").trim()) && !/additional|optional|cover letter/i.test(heading.textContent || "")
+    );
+    if (resumeHeadings.some((heading) => UPLOADED_FILE_NAME.test(heading.parentElement?.textContent || ""))) {
+      return true;
+    }
+    return UPLOADED_FILE_NAME.test(page) && /resume|cv|curriculum/i.test(page);
+  }
+  function requiredResumeMissing(doc) {
+    const heading = visibleHeading(doc);
+    const text = pageText(doc);
+    const stage = detectActiveStage(doc);
+    const onExperience = stage.kind === "my_experience" || /my experience/i.test(heading);
+    if (!onExperience) {
+      return false;
+    }
+    if (hasUploadedFileEvidence(doc, text)) {
+      return false;
+    }
+    const resumeHeading = Array.from(doc.querySelectorAll('h2,h3,h4,legend,label,[data-automation-id="formLabel"]')).some(
+      (node) => visible4(node) && /resume\s*\/\s*cv|^resume$|^cv$/i.test((node.textContent || "").replace(/\s+/g, " ").trim())
+    );
+    const requiredFile = Array.from(doc.querySelectorAll('input[type="file"]')).some((input) => {
+      if (optionalAttachmentContext(input)) {
+        return false;
+      }
+      const context = `${input.getAttribute("aria-label") || ""} ${input.id || ""} ${input.closest("section, div, [data-section]")?.textContent?.slice(0, 120) || ""}`;
+      return /resume|cv|curriculum/i.test(context) || input.hasAttribute("required") || input.getAttribute("aria-required") === "true";
+    });
+    const dropzone = Array.from(doc.querySelectorAll('[data-automation-id*="file-upload"], [data-automation-id*="dropzone"]')).some(
+      (node) => visible4(node) && /resume|cv/i.test(node.textContent || "") && !optionalAttachmentContext(node)
+    );
+    return resumeHeading || requiredFile || dropzone;
+  }
+  function fileFieldSatisfied(doc, fieldQuestion, required) {
+    if (/additional attachment|optional attachment|cover letter/i.test(fieldQuestion)) {
+      return true;
+    }
+    if (!required && !/resume|cv|curriculum/i.test(fieldQuestion)) {
+      return true;
+    }
+    return hasUploadedFileEvidence(doc);
   }
   function hasResumeUploadSuccessEvidence(doc) {
     const text = pageText(doc);
@@ -2104,6 +2930,15 @@
     const text = pageText(doc);
     const heading = visibleHeading(doc);
     const formVisible = hasVisibleApplicationFields(doc);
+    if (isApplicationChoiceModal(doc) && !formVisible) {
+      return {
+        detected: false,
+        stage: heading || "Start Your Application",
+        workflowStage: "UNKNOWN",
+        fieldCount: 0,
+        reason: "Waiting for the application start choice. Autofill with Resume is not an upload page by itself."
+      };
+    }
     if (!formVisible && RESUME_PROCESSING_HINTS.test(text)) {
       return {
         detected: false,
@@ -2131,7 +2966,16 @@
         reason: "Resume uploaded successfully. Continuing to the application form."
       };
     }
-    if (!formVisible && hasResumeUploadSignals(doc, text)) {
+    if (requiredResumeMissing(doc)) {
+      return {
+        detected: false,
+        stage: "WAITING_FOR_RESUME_UPLOAD",
+        workflowStage: "WAITING_FOR_RESUME_UPLOAD",
+        fieldCount: answerable.length,
+        reason: "A required Resume/CV attachment is missing. Waiting for the user to upload it."
+      };
+    }
+    if (!formVisible && hasResumeUploadSignals(doc, text, heading)) {
       return {
         detected: false,
         stage: "WAITING_FOR_RESUME_UPLOAD",
@@ -2141,7 +2985,10 @@
       };
     }
     const hinted = APPLICATION_HINTS.test(text) || platform.isApplicationPage;
-    if (formVisible || hinted && answerable.length >= 1 || answerable.length >= 3) {
+    const activeStage = detectActiveStage(doc);
+    const reviewOrDisclosure = activeStage.kind === "voluntary_disclosures" || activeStage.reviewActive || /voluntary disclosure|review( your)? application|^review$/i.test(heading);
+    const editableApplicationStage = activeStage.kind === "my_information" || activeStage.kind === "my_experience" || activeStage.kind === "application_questions" || activeStage.kind === "voluntary_disclosures" || activeStage.editableForm && activeStage.hasNext;
+    if (formVisible || reviewOrDisclosure || editableApplicationStage || hinted && answerable.length >= 1 || answerable.length >= 3) {
       return {
         detected: true,
         stage: heading || "APPLICATION_FORM_READY",
@@ -2210,7 +3057,7 @@
           'input, textarea, select, button[aria-haspopup], button[data-automation-id], [role="combobox"], [role="radio"], [contenteditable="true"], [data-uxi-widget-type="selectinput"]'
         )
       );
-      const labelled = inputs.find((el) => {
+      const labelled = inputs.filter((el) => {
         const attrLabel = (el.getAttribute("aria-label") || el.getAttribute("name") || el.id || "").toLowerCase();
         if (attrLabel && field.question_text.toLowerCase().includes(attrLabel)) {
           return true;
@@ -2218,8 +3065,8 @@
         const scannedQuestion = questionTextFor(el.ownerDocument || doc, el).toLowerCase();
         return Boolean(scannedQuestion) && scannedQuestion === field.question_text.toLowerCase();
       });
-      if (labelled) {
-        return labelled;
+      if (labelled.length === 1 || field.field_type === "radio" && labelled.length > 1) {
+        return labelled[0] || null;
       }
     }
     return null;
@@ -2258,17 +3105,38 @@
     }
     const kind = detectControlKind(el);
     if (kind === "file") {
-      return true;
+      return fileFieldSatisfied(doc, field.question_text, field.required);
     }
     if (kind === "radio") {
       const current2 = readControlValue(el);
       return Boolean(current2) && (!expected || sourceMatches(current2, expected));
     }
     if (kind === "checkbox") {
-      return true;
+      const current2 = readControlValue(el) || field.current_value;
+      if (!field.required && !expected) {
+        return true;
+      }
+      if (expected && /^(no|false|0)$/i.test(expected)) {
+        return !/^(yes|true|checked|on|1)$/i.test(current2);
+      }
+      return /^(yes|true|checked|on|1)$/i.test(current2) || el instanceof HTMLInputElement && el.checked;
     }
     if (kind === "select" || kind === "multiselect" || kind === "custom-dropdown" || kind === "searchable-dropdown" || kind === "hierarchical-dropdown") {
       return dropdownSelectionVerified(el, expected);
+    }
+    if (kind === "date") {
+      const current2 = readControlValue(el) || field.current_value;
+      if (!meaningful(current2)) {
+        return false;
+      }
+      if (!expected) {
+        return true;
+      }
+      const currentYear = current2.match(/(\d{4})/)?.[1] || "";
+      const expectedYear = expected.match(/(\d{4})/)?.[1] || "";
+      const currentMonth = current2.match(/(?:^|\D)(\d{1,2})(?:\D|$)/)?.[1] || "";
+      const expectedMonth = expected.match(/^(\d{1,2})\//)?.[1] || expected.match(/-(\d{2})/)?.[1] || "";
+      return Boolean(currentYear && expectedYear && currentYear === expectedYear && (!expectedMonth || currentMonth.padStart(2, "0") === expectedMonth.padStart(2, "0")));
     }
     const current = readControlValue(el) || field.current_value;
     if (/e-?mail/i.test(field.question_text) || field.field_type === "email") {
@@ -2327,7 +3195,7 @@
     }
     const value = decision.predicted_answer;
     if (field.field_type === "file" || detectControlKind(el) === "file") {
-      return true;
+      return fileFieldSatisfied(doc, field.question_text, field.required);
     }
     setAutomationBusy(true);
     try {
@@ -2399,8 +3267,106 @@
     return collectValidationErrors(doc).filter((text) => !/capitali[sz]ation/i.test(text));
   }
 
+  // src/automation/formReadiness.ts
+  var FORM_READY_TIMEOUT_MS = 3e4;
+  var POLL_MS = 200;
+  function visible5(el) {
+    let current = el;
+    while (current) {
+      const html = current;
+      if (html.hidden || current.getAttribute("aria-hidden") === "true") {
+        return false;
+      }
+      const style = typeof window !== "undefined" ? window.getComputedStyle(html) : null;
+      if (style && (style.display === "none" || style.visibility === "hidden")) {
+        return false;
+      }
+      current = current.parentElement;
+    }
+    return true;
+  }
+  function hasLoadingIndicator(doc) {
+    const selectors = [
+      '[data-automation-id="loadingSpinner"]',
+      '[data-automation-id="wd-LoadingPanel"]',
+      '[data-automation-id*="loading" i]',
+      '[aria-busy="true"]',
+      '[role="progressbar"]',
+      ".loading-spinner",
+      ".wd-loading",
+      "#loading",
+      '[data-loading="true"]'
+    ];
+    if (selectors.some((selector) => Array.from(doc.querySelectorAll(selector)).some(visible5))) {
+      return true;
+    }
+    const text = (doc.body?.innerText || "").replace(/\s+/g, " ").trim();
+    return /^(loading|please wait|loading\.\.\.)$/i.test(text) || /\bloading (application|form|page)\b/i.test(text);
+  }
+  function isApplicationRoute(url) {
+    return /myworkdayjobs\.com|myworkday\.com/i.test(url) && /\/apply(?:\/|$)|#\/?.*apply/i.test(url);
+  }
+  function answerableFieldCount(doc) {
+    return scanDocument(doc).filter((field) => field.field_type !== "file" && field.visibility).length;
+  }
+  function isFormHydrated(doc) {
+    if (hasLoadingIndicator(doc)) {
+      return false;
+    }
+    const stage = detectActiveStage(doc);
+    if (stage.reviewActive) {
+      return true;
+    }
+    const fields = answerableFieldCount(doc);
+    if (fields > 0 && (stage.editableForm || stage.kind !== "unknown" || stage.hasNext)) {
+      return true;
+    }
+    return false;
+  }
+  function isFormSettled(doc) {
+    if (hasLoadingIndicator(doc)) {
+      return false;
+    }
+    if (isFormHydrated(doc)) {
+      return true;
+    }
+    const stage = detectActiveStage(doc);
+    return Boolean((stage.hasNext || stage.hasSubmit) && stage.kind !== "unknown" && stage.kind !== "resume_upload");
+  }
+  function looksLikePendingApplication(doc, url = "") {
+    if (hasLoadingIndicator(doc)) {
+      return true;
+    }
+    if (isApplicationRoute(url || doc.location?.href || "")) {
+      return !isFormHydrated(doc);
+    }
+    const stage = detectActiveStage(doc);
+    if (stage.kind !== "unknown" && stage.kind !== "resume_upload" && !isFormHydrated(doc)) {
+      return true;
+    }
+    const progress = doc.querySelector('[data-automation-id="progressBar"], [aria-label*="progress" i], nav[aria-label*="progress" i]');
+    return Boolean(progress && !isFormHydrated(doc));
+  }
+  async function waitForFormReady(doc, options = {}) {
+    const timeoutMs = options.timeoutMs ?? FORM_READY_TIMEOUT_MS;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (options.cancelled?.()) {
+        return "cancelled";
+      }
+      if (isFormHydrated(doc)) {
+        return "ready";
+      }
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    }
+    if (options.cancelled?.()) {
+      return "cancelled";
+    }
+    return isFormHydrated(doc) ? "ready" : "timeout";
+  }
+
   // src/automation/navigator.ts
-  var NEXT_PATTERNS = [/^(next|continue|save and continue|save & continue|proceed|review|next step)$/i];
+  var NEXT_PATTERNS = [/^(next|continue|save and continue|save & continue|proceed|next step)$/i];
   var SUBMIT_PATTERNS = [
     /submit application/i,
     /final submit/i,
@@ -2450,27 +3416,42 @@
     }
     return true;
   }
-  function searchableDocuments(doc) {
+  function searchableDocuments2(doc) {
     const documents = [doc];
     for (const frame of Array.from(doc.querySelectorAll("iframe"))) {
       try {
         const child = frame.contentDocument;
         if (child) {
-          documents.push(...searchableDocuments(child));
+          documents.push(...searchableDocuments2(child));
         }
       } catch {
       }
     }
     return documents;
   }
+  function isProgressNavControl(el) {
+    return Boolean(
+      el.closest('nav, [data-automation-id="progressBar"], [aria-label*="progress" i], [data-jump]')
+    );
+  }
   function candidates(doc) {
-    return searchableDocuments(doc).flatMap(
+    return searchableDocuments2(doc).flatMap(
       (current) => Array.from(
         current.querySelectorAll('button, input[type="submit"], input[type="button"], a[role="button"], [role="button"]')
-      ).filter((el) => isInteractable(el))
+      ).filter((el) => isInteractable(el) && !isProgressNavControl(el))
     );
   }
   function findNextControl(doc) {
+    const preferred = candidates(doc).find((el) => {
+      const automation = `${el.getAttribute("data-automation-id") || ""} ${el.id || ""}`.toLowerCase();
+      return /pagefooternextbutton|bottom-navigation-next-button|nextbutton|wizard-next/.test(automation);
+    });
+    if (preferred) {
+      const text = buttonText(preferred);
+      if (!text || !BLOCKED_PATTERNS.some((pattern) => pattern.test(text))) {
+        return preferred;
+      }
+    }
     for (const el of candidates(doc)) {
       const text = buttonText(el);
       if (!text || BLOCKED_PATTERNS.some((pattern) => pattern.test(text))) {
@@ -2481,6 +3462,44 @@
       }
     }
     return null;
+  }
+  function findBackControl(doc) {
+    for (const el of candidates(doc)) {
+      const text = buttonText(el);
+      const automation = `${el.getAttribute("data-automation-id") || ""} ${el.id || ""}`.toLowerCase();
+      if (/back|previous/.test(automation) || /^(back|previous|go back)$/i.test(text)) {
+        return el;
+      }
+    }
+    return null;
+  }
+  function headingVisible(el) {
+    let current = el;
+    while (current) {
+      const html = current;
+      if (html.hidden || current.getAttribute("aria-hidden") === "true") {
+        return false;
+      }
+      const style = typeof window !== "undefined" ? window.getComputedStyle(html) : null;
+      if (style && (style.display === "none" || style.visibility === "hidden")) {
+        return false;
+      }
+      current = current.parentElement;
+    }
+    return true;
+  }
+  function activeApplicationStage(doc) {
+    const detected = detectActiveStage(doc);
+    if (detected.label) {
+      return detected.label;
+    }
+    const headings = Array.from(doc.querySelectorAll("h2, h3, h1")).filter(headingVisible);
+    const stage = headings.find(
+      (heading) => /my information|my experience|application questions|voluntary disclosure|review|upload your resume|experience and eligibility/i.test(
+        heading.textContent || ""
+      )
+    );
+    return ((stage || headings[0])?.textContent || "").replace(/\s+/g, " ").trim();
   }
   function findSubmitControl(doc) {
     for (const el of candidates(doc)) {
@@ -2500,6 +3519,24 @@
   function clickControl(el) {
     el.click();
   }
+  function findSectionControl(doc, section) {
+    const wanted = section.replace(/\s+/g, " ").trim().toLowerCase();
+    if (!wanted) {
+      return null;
+    }
+    const nodes = Array.from(
+      doc.querySelectorAll(
+        '[data-automation-id="progressBar"] button, [data-automation-id*="progressBar"] button, [data-automation-id*="edit"], button, a, [role="button"]'
+      )
+    );
+    return nodes.find((el) => {
+      const text = buttonText(el).toLowerCase();
+      return text === wanted || text.includes(wanted) || wanted.includes(text);
+    }) || null;
+  }
+  function isReviewStage(doc) {
+    return isFinalReviewPage(doc);
+  }
   function detectConfirmation(doc) {
     const confirm = doc.querySelector("#confirm, [data-confirmation], .confirmation, .application-confirmation");
     if (confirm instanceof HTMLElement) {
@@ -2510,6 +3547,9 @@
         const ref = visibleText.match(/(?:reference|confirmation|application)\s*(?:number|id|#)?\s*[:#]?\s*([A-Z0-9-]{4,})/i);
         return { confirmed: true, evidence: ref ? `${visibleText.slice(0, 80)} ${ref[1]}` : visibleText.slice(0, 120) };
       }
+    }
+    if (isReviewStage(doc) && findSubmitControl(doc)) {
+      return { confirmed: false, evidence: "" };
     }
     const text = (doc.body?.innerText || "").replace(/\s+/g, " ");
     const patterns = [
@@ -2542,7 +3582,9 @@
     currentAction: "Idle",
     progress: 0,
     paused: false,
-    lastError: ""
+    lastError: "",
+    workflowStage: "",
+    blockingReason: ""
   };
 
   // src/shared/backend.ts
@@ -2748,90 +3790,1000 @@
   }
 
   // src/automation/experienceReconcile.ts
-  function visible4(el) {
-    const html = el;
-    return !html.hidden && html.style.display !== "none";
+  var RECORD_WAIT_MS = 8e3;
+  var pendingAdds = {
+    employment: 0,
+    education: 0,
+    website: 0
+  };
+  var automationCreated = {
+    employment: 0,
+    education: 0,
+    website: 0
+  };
+  var reconcileChain = Promise.resolve();
+  function visible6(el) {
+    let current = el;
+    while (current) {
+      const html = current;
+      if (html.hidden || current.getAttribute("aria-hidden") === "true") {
+        return false;
+      }
+      const style = typeof window !== "undefined" ? window.getComputedStyle(html) : null;
+      if (style && (style.display === "none" || style.visibility === "hidden")) {
+        return false;
+      }
+      current = current.parentElement;
+    }
+    return true;
+  }
+  function present(el) {
+    if (!el.isConnected) {
+      return false;
+    }
+    const page = el.closest('.page, [data-step], [data-automation-id="myExperiencePage"]');
+    if (page && page !== el && !visible6(page)) {
+      return false;
+    }
+    return visible6(el) || Boolean(el.querySelector("input, textarea, select, button"));
   }
   function outermost(nodes) {
-    return nodes.filter((node) => !nodes.some((other) => other !== node && other.contains(node)));
+    const unique = Array.from(new Set(nodes));
+    return unique.filter((node) => !unique.some((other) => other !== node && other.contains(node)));
   }
-  function sectionCount(doc, kind) {
-    const selector = kind === "employment" ? '[data-automation-id*="workExperience-"], .experience-entry, [data-record="employment"]' : '[data-automation-id*="education-"], .education-entry, [data-record="education"]';
-    return outermost(Array.from(doc.querySelectorAll(selector)).filter(visible4)).length;
+  function textOf4(el) {
+    return (el?.textContent || "").replace(/\s+/g, " ").trim();
+  }
+  function buttonText2(button) {
+    return (button.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  function headingMatches(kind, text) {
+    if (kind === "employment") {
+      return /^(work experience|employment|employment history|professional experience)$/i.test(text);
+    }
+    return /^(education|education history|academic background)$/i.test(text);
+  }
+  function numberedHeading(kind, text) {
+    if (kind === "employment") {
+      return /^(work experience|employment|job)\s*\d+/i.test(text);
+    }
+    return /^education\s*\d+/i.test(text);
+  }
+  function sectionRootFromHeading(doc, kind) {
+    const headings = Array.from(doc.querySelectorAll('h2,h3,h4,legend,[data-automation-id="formLabel"], [data-section-title]')).filter(
+      (heading) => visible6(heading) && headingMatches(kind, textOf4(heading))
+    );
+    for (const heading of headings) {
+      let node = heading.parentElement;
+      for (let depth = 0; depth < 8 && node; depth += 1) {
+        const otherKind = kind === "employment" ? "education" : "employment";
+        const containsOther = Array.from(node.querySelectorAll("h2,h3,h4,legend")).some(
+          (item) => item !== heading && headingMatches(otherKind, textOf4(item))
+        );
+        const containsWebsites = Array.from(node.querySelectorAll("h2,h3,h4,legend")).some(
+          (item) => /^(websites?|web addresses?)$/i.test(textOf4(item))
+        );
+        const add = Array.from(node.querySelectorAll("button")).some(
+          (button) => /^(add|add another)$/.test(buttonText2(button)) || /add (another )?(work experience|education|employment)/.test(buttonText2(button)) || /^(add|add another)$/i.test(button.getAttribute("data-automation-id") || "")
+        );
+        if (!containsOther && !containsWebsites && add) {
+          return node;
+        }
+        node = node.parentElement;
+      }
+    }
+    return null;
+  }
+  function sectionRoot(doc, kind) {
+    const attributed = kind === "employment" ? doc.querySelector('[data-automation-id="workExperienceSection"], [data-section="experience"]') : doc.querySelector('[data-automation-id="educationSection"], [data-section="education"]');
+    if (attributed && visible6(attributed)) {
+      return attributed;
+    }
+    return sectionRootFromHeading(doc, kind);
+  }
+  function attributedRecords(doc, kind) {
+    const selector = kind === "employment" ? '[data-automation-id^="workExperience-"], [data-automation-id*="workExperience-"], .experience-entry, [data-record="employment"]' : '[data-automation-id^="education-"], [data-automation-id*="education-"], .education-entry, [data-record="education"]';
+    return outermost(Array.from(doc.querySelectorAll(selector)).filter((node) => present(node) && !/Section$/i.test(node.getAttribute("data-automation-id") || "")));
+  }
+  function headingRecords(doc, kind) {
+    const headings = Array.from(doc.querySelectorAll('h2,h3,h4,legend,[data-automation-id="panelSet-legend"], [data-automation-id="formLabel"]')).filter(
+      (heading) => present(heading) && numberedHeading(kind, textOf4(heading))
+    );
+    const records = [];
+    for (const heading of headings) {
+      let node = heading.parentElement;
+      for (let depth = 0; depth < 6 && node; depth += 1) {
+        const numbered = Array.from(node.querySelectorAll("h2,h3,h4,legend")).filter((item) => numberedHeading(kind, textOf4(item)));
+        if (numbered.length === 1 && node.querySelector("input, textarea, select, button")) {
+          records.push(node);
+          break;
+        }
+        node = node.parentElement;
+      }
+    }
+    return outermost(records);
+  }
+  function fieldClusterRecords(doc, kind) {
+    const root = sectionRoot(doc, kind) || doc.body;
+    if (!root) {
+      return [];
+    }
+    const anchors = kind === "employment" ? Array.from(
+      root.querySelectorAll(
+        '[data-automation-id="jobTitle"], [data-automation-id="formField-jobTitle"], [data-automation-id="company"], input.company, input[id*="company" i], input[name*="company" i]'
+      )
+    ) : Array.from(
+      root.querySelectorAll(
+        '[data-automation-id="school"], [data-automation-id="formField-school"], [data-automation-id="degree"], input.school, select.degree, input[id*="school" i]'
+      )
+    );
+    const records = [];
+    for (const anchor of anchors.filter((node) => present(node))) {
+      let node = anchor.parentElement;
+      let chosen = null;
+      for (let depth = 0; depth < 8 && node && node !== root; depth += 1) {
+        const deleteButton = Array.from(node.querySelectorAll("button")).some((button) => /delete|remove/i.test(buttonText2(button) + (button.getAttribute("data-automation-id") || "")));
+        const heading = Array.from(node.querySelectorAll("h3,h4,legend")).some((item) => numberedHeading(kind, textOf4(item)));
+        if (deleteButton || heading || node.querySelectorAll("input, textarea, select").length >= 2) {
+          chosen = node;
+          if (deleteButton || heading) {
+            break;
+          }
+        }
+        node = node.parentElement;
+      }
+      if (chosen) {
+        records.push(chosen);
+      }
+    }
+    return outermost(records);
+  }
+  function discoverExperienceRecords(doc, kind) {
+    const attributed = attributedRecords(doc, kind);
+    if (attributed.length > 0) {
+      return attributed;
+    }
+    const headed = headingRecords(doc, kind);
+    if (headed.length > 0) {
+      return headed;
+    }
+    return fieldClusterRecords(doc, kind);
+  }
+  function inputValue(root, selectors) {
+    const el = root.querySelector(selectors);
+    return (el?.value || "").trim();
+  }
+  function recordSnapshot(record, kind) {
+    if (kind === "employment") {
+      const company = inputValue(record, 'input.company, input[id*="company" i], input[name*="company" i], [data-automation-id="company"]');
+      const title = inputValue(record, 'input.title, input[id*="title" i], input[id*="jobTitle" i], [data-automation-id="jobTitle"]');
+      const identity2 = [company, title].filter(Boolean).join("|").toLowerCase();
+      return { element: record, identity: identity2, empty: !company && !title };
+    }
+    const school = inputValue(record, 'input.school, input[id*="school" i], input[id*="institution" i], [data-automation-id="school"]');
+    const degree = inputValue(record, 'select.degree, input.degree, [data-automation-id="degree"]');
+    const identity = [school, degree].filter(Boolean).join("|").toLowerCase();
+    return { element: record, identity, empty: !school && !degree };
+  }
+  function profileIdentity(kind, item) {
+    if (kind === "employment") {
+      const employment = item;
+      return [employment.company || "", employment.job_title || ""].filter(Boolean).join("|").toLowerCase();
+    }
+    const education = item;
+    return [education.institution || "", education.degree || ""].filter(Boolean).join("|").toLowerCase();
+  }
+  function identitiesMatch(portal, profile) {
+    if (!portal || !profile) {
+      return false;
+    }
+    if (portal === profile) {
+      return true;
+    }
+    const [leftA, leftB] = portal.split("|");
+    const [rightA, rightB] = profile.split("|");
+    return Boolean(leftA && rightA && (leftA.includes(rightA) || rightA.includes(leftA)) || leftB && rightB && (leftB.includes(rightB) || rightB.includes(leftB)));
+  }
+  function matchRecords(records, profileIds) {
+    const unused = [...records];
+    const matched = [];
+    let unmatchedProfile = 0;
+    for (const profileId of profileIds) {
+      const exact = unused.findIndex((record) => identitiesMatch(record.identity, profileId));
+      if (exact >= 0) {
+        matched.push(unused.splice(exact, 1)[0]);
+        continue;
+      }
+      unmatchedProfile += 1;
+    }
+    const take = (record) => {
+      const index = unused.indexOf(record);
+      if (index >= 0) {
+        unused.splice(index, 1);
+      }
+      matched.push(record);
+      unmatchedProfile -= 1;
+    };
+    const empty = unused.filter((record) => record.empty);
+    while (unmatchedProfile > 0 && empty.length > 0) {
+      take(empty.shift());
+    }
+    while (unmatchedProfile > 0 && unused.length > 0) {
+      take(unused[0]);
+    }
+    return { matched, unmatchedProfile, extras: unused };
   }
   function findAddButton(doc, kind) {
-    const roots = kind === "employment" ? Array.from(doc.querySelectorAll('[data-automation-id*="workExperience"], [data-section="experience"]')) : Array.from(doc.querySelectorAll('[data-automation-id*="education"], [data-section="education"]'));
+    const attributed = kind === "employment" ? Array.from(doc.querySelectorAll('[data-automation-id*="workExperience"], [data-section="experience"]')) : Array.from(doc.querySelectorAll('[data-automation-id*="education"], [data-section="education"]'));
+    const headingRoot = sectionRootFromHeading(doc, kind);
+    const roots = outermost([...attributed.filter(visible6), ...headingRoot ? [headingRoot] : []]);
     if (roots.length === 0) {
       return null;
     }
-    const scopedRoots = roots;
-    const buttons = scopedRoots.flatMap((root) => Array.from(root.querySelectorAll("button")));
+    const buttons = roots.flatMap((root) => Array.from(root.querySelectorAll("button"))).filter(visible6);
     const preferred = buttons.find((button) => {
-      const text = (button.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+      const text = buttonText2(button);
+      const automation = (button.getAttribute("data-automation-id") || "").toLowerCase();
       if (kind === "employment") {
-        return /add (another )?(work experience|employment|job|role)/.test(text);
+        return /add (another )?(work experience|employment|job|role)/.test(text) || automation === "add" || automation === "add another";
       }
-      return /add (another )?education/.test(text);
+      return /add (another )?education/.test(text) || automation === "add" || automation === "add another";
     });
     if (preferred) {
       return preferred;
     }
-    return buttons.find((button) => {
-      const text = (button.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
-      return /^(add|add another)$/.test(text);
-    }) || null;
+    return buttons.find((button) => /^(add|add another)$/.test(buttonText2(button))) || null;
   }
   function pageLooksLikeExperience(doc) {
-    const heading = (doc.querySelector('[data-automation-id="progressBarActiveStep"], [aria-current="step"], h2, h1')?.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const detected = detectActiveStage(doc);
+    if (detected.kind === "my_information" || detected.kind === "application_questions" || detected.kind === "voluntary_disclosures" || detected.kind === "review") {
+      return false;
+    }
+    if (detected.kind === "my_experience") {
+      return true;
+    }
+    const heading = detected.label.toLowerCase();
     if (/my information|contact information|application questions|voluntary|review/.test(heading)) {
       return false;
     }
     if (/my experience|work experience|employment history|^education$/.test(heading)) {
       return true;
     }
-    const nodes = Array.from(
-      doc.querySelectorAll(
-        '[data-automation-id*="workExperience-"], [data-automation-id*="education-"], .experience-entry, .education-entry, [data-record="employment"], [data-record="education"]'
-      )
-    ).filter(visible4);
-    return nodes.length > 0;
+    return discoverExperienceRecords(doc, "employment").length > 0 || discoverExperienceRecords(doc, "education").length > 0;
+  }
+  function findDeleteButton(record) {
+    const buttons = Array.from(record.querySelectorAll('button, [role="button"]')).filter(visible6);
+    return buttons.find((button) => {
+      const label = `${buttonText2(button)} ${button.getAttribute("aria-label") || ""} ${button.getAttribute("data-automation-id") || ""}`;
+      return /delete|remove|panel-set-delete-button/i.test(label);
+    }) || null;
+  }
+  async function waitForRecordCount(doc, kind, minimum) {
+    const deadline = Date.now() + RECORD_WAIT_MS;
+    let count = discoverExperienceRecords(doc, kind).length;
+    while (Date.now() < deadline && count < minimum) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      count = discoverExperienceRecords(doc, kind).length;
+    }
+    return count;
+  }
+  async function withReconcileLock(work) {
+    const run = reconcileChain.then(work, work);
+    reconcileChain = run.then(
+      () => void 0,
+      () => void 0
+    );
+    return run;
+  }
+  async function cleanupDuplicates(doc, kind, profileItems) {
+    const profileIds = profileItems.map((item) => profileIdentity(kind, item));
+    let records = discoverExperienceRecords(doc, kind).map((record) => recordSnapshot(record, kind));
+    let matching = matchRecords(records, profileIds);
+    if (matching.extras.length === 0) {
+      return { ok: true, reason: "" };
+    }
+    for (const extra of matching.extras) {
+      const duplicateIdentity = Boolean(extra.identity) && matching.matched.some((record) => identitiesMatch(record.identity, extra.identity));
+      const automationEmpty = extra.empty && matching.matched.length >= profileItems.length;
+      if (!duplicateIdentity && !automationEmpty) {
+        return {
+          ok: false,
+          reason: `Extra ${kind} records are present and cannot be identified as automation duplicates.`
+        };
+      }
+      const remove = findDeleteButton(extra.element);
+      if (!remove) {
+        return {
+          ok: false,
+          reason: `An extra ${kind} record looks like an automation duplicate, but no Delete control was found.`
+        };
+      }
+      const before = records.length;
+      remove.click();
+      const deadline = Date.now() + RECORD_WAIT_MS;
+      while (Date.now() < deadline && discoverExperienceRecords(doc, kind).length >= before) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      records = discoverExperienceRecords(doc, kind).map((record) => recordSnapshot(record, kind));
+      matching = matchRecords(records, profileIds);
+    }
+    if (discoverExperienceRecords(doc, kind).length > profileItems.length) {
+      return { ok: false, reason: `Duplicate ${kind} records remain after cleanup.` };
+    }
+    return { ok: true, reason: "" };
+  }
+  async function reconcileKind(doc, kind, profileItems) {
+    const needed = profileItems.length;
+    if (needed === 0) {
+      return { ok: true, reason: "" };
+    }
+    if (pendingAdds[kind] > 0) {
+      await waitForRecordCount(doc, kind, discoverExperienceRecords(doc, kind).length + pendingAdds[kind]);
+      pendingAdds[kind] = 0;
+    }
+    let records = discoverExperienceRecords(doc, kind).map((record) => recordSnapshot(record, kind));
+    const profileIds = profileItems.map((item) => profileIdentity(kind, item));
+    let matching = matchRecords(records, profileIds);
+    let guard = 0;
+    while (matching.unmatchedProfile > 0 && guard < needed + 1) {
+      if (pendingAdds[kind] > 0) {
+        await waitForRecordCount(doc, kind, records.length + 1);
+        pendingAdds[kind] = 0;
+        records = discoverExperienceRecords(doc, kind).map((record) => recordSnapshot(record, kind));
+        matching = matchRecords(records, profileIds);
+        continue;
+      }
+      const add = findAddButton(doc, kind);
+      if (!add) {
+        return { ok: false, reason: `A verified ${kind} record is missing and no Add control was found.` };
+      }
+      const before = discoverExperienceRecords(doc, kind).length;
+      pendingAdds[kind] += 1;
+      automationCreated[kind] += 1;
+      add.click();
+      guard += 1;
+      const after = await waitForRecordCount(doc, kind, before + 1);
+      pendingAdds[kind] = Math.max(0, pendingAdds[kind] - Math.max(0, after - before));
+      records = discoverExperienceRecords(doc, kind).map((record) => recordSnapshot(record, kind));
+      matching = matchRecords(records, profileIds);
+      if (after <= before) {
+        return { ok: false, reason: `The new ${kind} record did not finish rendering.` };
+      }
+    }
+    const cleanup = await cleanupDuplicates(doc, kind, profileItems);
+    if (!cleanup.ok) {
+      return cleanup;
+    }
+    const finalCount = discoverExperienceRecords(doc, kind).length;
+    if (finalCount < needed) {
+      return { ok: false, reason: `Expected ${needed} ${kind} record(s) and found ${finalCount}.` };
+    }
+    if (finalCount > needed) {
+      return { ok: false, reason: `Found ${finalCount} ${kind} records for ${needed} verified profile record(s).` };
+    }
+    return { ok: true, reason: "" };
+  }
+  async function loadProfile() {
+    try {
+      return await backendJson("/v1/profile");
+    } catch {
+      return null;
+    }
+  }
+  async function reconcileExperienceRecords(doc, profile) {
+    return withReconcileLock(async () => {
+      if (!pageLooksLikeExperience(doc)) {
+        return { ok: true, reason: "", employmentCount: 0, educationCount: 0, websiteCount: 0 };
+      }
+      const employment = (profile.employment || []).filter((item) => (item.company || item.job_title || "").trim());
+      const education = (profile.education || []).filter((item) => (item.institution || item.degree || "").trim());
+      const employmentResult = await reconcileKind(doc, "employment", employment);
+      if (!employmentResult.ok) {
+        return {
+          ok: false,
+          reason: employmentResult.reason,
+          employmentCount: discoverExperienceRecords(doc, "employment").length,
+          educationCount: discoverExperienceRecords(doc, "education").length,
+          websiteCount: websiteInputs(doc).length
+        };
+      }
+      const educationResult = await reconcileKind(doc, "education", education);
+      return {
+        ok: educationResult.ok,
+        reason: educationResult.reason,
+        employmentCount: discoverExperienceRecords(doc, "employment").length,
+        educationCount: discoverExperienceRecords(doc, "education").length,
+        websiteCount: websiteInputs(doc).length
+      };
+    });
   }
   async function ensureMissingExperienceRecords(doc) {
     if (!pageLooksLikeExperience(doc)) {
+      return { ok: true, reason: "", employmentCount: 0, educationCount: 0, websiteCount: 0 };
+    }
+    const profile = await loadProfile();
+    if (!profile) {
+      return { ok: true, reason: "", employmentCount: 0, educationCount: 0, websiteCount: 0 };
+    }
+    return reconcileExperienceRecords(doc, profile);
+  }
+  function normalizeUrl(value) {
+    return (value || "").trim().replace(/\/+$/, "").toLowerCase();
+  }
+  function websiteSectionRoots(doc) {
+    const attributed = Array.from(
+      doc.querySelectorAll(
+        '[data-automation-id*="website" i], [data-section="websites"], [data-record="website"], .website-entry, [data-automation-id*="socialNetwork" i]'
+      )
+    ).filter(visible6);
+    const headings = Array.from(
+      doc.querySelectorAll('h2,h3,h4,legend,[data-section-title],[data-automation-id="formLabel"], span, div')
+    ).filter((heading) => /^(websites?|web addresses?|online presence)$/i.test(textOf4(heading)));
+    const fromHeadings = [];
+    for (const heading of headings) {
+      let node = heading.parentElement;
+      for (let depth = 0; depth < 8 && node; depth += 1) {
+        const hasExperience = Boolean(
+          node.querySelector('[data-automation-id*="workExperience"], [data-automation-id*="education"], .experience-entry, .education-entry')
+        );
+        const add = Array.from(node.querySelectorAll("button")).some(
+          (button) => /^(add|add another|add website)$/i.test((button.textContent || "").replace(/\s+/g, " ").trim())
+        );
+        if (!hasExperience && (add || node.querySelector("input"))) {
+          fromHeadings.push(node);
+          break;
+        }
+        node = node.parentElement;
+      }
+    }
+    return outermost([.../* @__PURE__ */ new Set([...attributed, ...fromHeadings])]);
+  }
+  function websiteInputs(doc) {
+    const inputs = websiteSectionRoots(doc).flatMap(
+      (root) => Array.from(root.querySelectorAll("input")).filter((input) => {
+        if (!visible6(input) || input.type === "hidden" || input.type === "file" || input.type === "checkbox" || input.type === "radio") {
+          return false;
+        }
+        const label = `${input.getAttribute("aria-label") || ""} ${input.getAttribute("name") || ""} ${input.id || ""} ${input.placeholder || ""} ${input.closest("label")?.textContent || ""} ${input.closest('[data-automation-id^="formField-"]')?.textContent || ""}`;
+        if (/linkedin|github|twitter|facebook|instagram/i.test(label)) {
+          return false;
+        }
+        return input.type === "url" || input.type === "text" || /url|website|web address|portfolio|http/i.test(label) || input.classList.contains("website-url");
+      })
+    );
+    return Array.from(new Set(inputs));
+  }
+  function findWebsiteAddButton(roots) {
+    const buttons = roots.flatMap((root) => Array.from(root.querySelectorAll("button")));
+    const preferred = buttons.find(
+      (button) => /add (another )?(website|url|web address)/i.test((button.textContent || "").replace(/\s+/g, " ").trim())
+    );
+    if (preferred) {
+      return preferred;
+    }
+    return buttons.find((button) => /^(add|add another)$/i.test((button.textContent || "").replace(/\s+/g, " ").trim())) || null;
+  }
+  function setInputValue(input, value) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (setter) {
+      setter.call(input, value);
+    } else {
+      input.value = value;
+    }
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.dispatchEvent(new Event("blur", { bubbles: true }));
+  }
+  async function reconcileWebsite(doc, portfolio) {
+    const inputs = websiteInputs(doc);
+    const matches = inputs.filter((input) => normalizeUrl(input.value).includes(normalizeUrl(portfolio)));
+    if (matches.length > 1) {
+      for (const extra of matches.slice(1)) {
+        setInputValue(extra, "");
+      }
+    }
+    if (websiteInputs(doc).some((input) => normalizeUrl(input.value).includes(normalizeUrl(portfolio)))) {
       return;
     }
-    let profile;
+    let empty = websiteInputs(doc).find((input) => !input.value.trim());
+    if (!empty) {
+      if (pendingAdds.website > 0) {
+        const deadline = Date.now() + RECORD_WAIT_MS;
+        while (Date.now() < deadline && websiteInputs(doc).length === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        pendingAdds.website = 0;
+        empty = websiteInputs(doc).find((input) => !input.value.trim());
+      }
+    }
+    if (!empty) {
+      const add = findWebsiteAddButton(websiteSectionRoots(doc));
+      if (!add) {
+        return;
+      }
+      pendingAdds.website += 1;
+      automationCreated.website += 1;
+      add.click();
+      const deadline = Date.now() + RECORD_WAIT_MS;
+      while (Date.now() < deadline && websiteInputs(doc).length === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      pendingAdds.website = 0;
+      empty = websiteInputs(doc).find((input) => !input.value.trim());
+    }
+    if (!empty) {
+      return;
+    }
+    setInputValue(empty, portfolio);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+  async function ensurePortfolioWebsite(doc) {
+    if (!pageLooksLikeExperience(doc)) {
+      return;
+    }
+    const profile = await loadProfile();
+    if (!profile) {
+      return;
+    }
+    const portfolio = (profile.links?.portfolio_url || profile.links?.personal_website || "").trim();
+    if (!portfolio) {
+      return;
+    }
+    if (websiteSectionRoots(doc).length === 0) {
+      return;
+    }
+    await withReconcileLock(() => reconcileWebsite(doc, portfolio));
+  }
+  async function portfolioWebsiteSatisfied(doc) {
+    if (!pageLooksLikeExperience(doc)) {
+      return true;
+    }
+    if (websiteSectionRoots(doc).length === 0) {
+      return true;
+    }
+    const profile = await loadProfile();
+    if (!profile) {
+      return true;
+    }
+    const portfolio = (profile.links?.portfolio_url || profile.links?.personal_website || "").trim();
+    if (!portfolio) {
+      return true;
+    }
+    const matches = websiteInputs(doc).filter((input) => normalizeUrl(input.value).includes(normalizeUrl(portfolio)));
+    return matches.length === 1;
+  }
+  async function verifyExperienceReconciliation(doc) {
+    if (!pageLooksLikeExperience(doc)) {
+      return { ok: true, reason: "", employmentCount: 0, educationCount: 0, websiteCount: 0 };
+    }
+    const profile = await loadProfile();
+    if (!profile) {
+      return { ok: true, reason: "", employmentCount: 0, educationCount: 0, websiteCount: 0 };
+    }
+    const result = await reconcileExperienceRecords(doc, profile);
+    if (!result.ok) {
+      return result;
+    }
+    const employmentNeeded = (profile.employment || []).filter((item) => (item.company || item.job_title || "").trim()).length;
+    const educationNeeded = (profile.education || []).filter((item) => (item.institution || item.degree || "").trim()).length;
+    if (result.employmentCount !== employmentNeeded || result.educationCount !== educationNeeded) {
+      return {
+        ...result,
+        ok: false,
+        reason: `My Experience still has ${result.employmentCount} employment and ${result.educationCount} education records; verified profile requires ${employmentNeeded} and ${educationNeeded}.`
+      };
+    }
+    const portfolio = (profile.links?.portfolio_url || profile.links?.personal_website || "").trim();
+    if (portfolio && websiteSectionRoots(doc).length > 0) {
+      const matches = websiteInputs(doc).filter((input) => normalizeUrl(input.value).includes(normalizeUrl(portfolio)));
+      if (matches.length !== 1) {
+        return { ...result, ok: false, reason: "The portfolio website is missing or duplicated." };
+      }
+    }
+    return result;
+  }
+
+  // src/automation/consent.ts
+  var sessionAuthorized = /* @__PURE__ */ new Set();
+  function textOf5(el) {
+    return (el?.textContent || "").replace(/\s+/g, " ").trim();
+  }
+  function visible7(el) {
+    let current = el;
+    while (current) {
+      const html = current;
+      if (html.hidden || current.getAttribute("aria-hidden") === "true") {
+        return false;
+      }
+      const style = typeof window !== "undefined" ? window.getComputedStyle(html) : null;
+      if (style && (style.display === "none" || style.visibility === "hidden")) {
+        return false;
+      }
+      current = current.parentElement;
+    }
+    return true;
+  }
+  function consentKey(employer, consentType, policyVersion) {
+    return `${employer}|${consentType}|${policyVersion}`.toLowerCase();
+  }
+  function classifyConsent(question) {
+    if (/marketing|job alerts|promotional/i.test(question)) {
+      return null;
+    }
+    if (/privacy/i.test(question)) {
+      return "privacy";
+    }
+    if (/terms and conditions|terms of use|i have read and consent/i.test(question)) {
+      return "terms";
+    }
+    if (/consent|agree/i.test(question) && /read|terms|policy/i.test(question)) {
+      return "terms";
+    }
+    return null;
+  }
+  function employerFromQuestion(question) {
+    const named = question.match(
+      /(?:the\s+)?([A-Z][A-Za-z0-9&.\-]+(?:\s+[A-Z][A-Za-z0-9&.\-]+)*)\s+(?:privacy policy|terms and conditions|terms of use)/
+    );
+    return (named?.[1] || "").trim();
+  }
+  function employerFromDocument(doc) {
+    return (doc.querySelector("[data-company]")?.textContent || "").replace(/\s+/g, " ").trim();
+  }
+  function versionFromQuestion(question) {
+    return question.match(/\bversion\s*[:#]?\s*([A-Za-z0-9._-]+)/i)?.[1] || "";
+  }
+  function isChecked(el) {
+    if (el instanceof HTMLInputElement) {
+      return el.checked;
+    }
+    return el.getAttribute("aria-checked") === "true";
+  }
+  function requiredConsentTargets(doc) {
+    const nodes = Array.from(doc.querySelectorAll('input[type="checkbox"], [role="checkbox"]')).filter(visible7);
+    const targets = [];
+    for (const node of nodes) {
+      const question = questionTextFor(doc, node) || textOf5(node.closest("label")) || node.getAttribute("aria-label") || "";
+      const consentType = classifyConsent(question);
+      if (!consentType) {
+        continue;
+      }
+      const required = node instanceof HTMLInputElement && node.required || node.getAttribute("aria-required") === "true" || /\*/.test(question) || /consent|agree|privacy|terms/i.test(question);
+      if (!required) {
+        continue;
+      }
+      targets.push({
+        element: node,
+        question,
+        consentType,
+        employer: employerFromQuestion(question) || employerFromDocument(doc),
+        policyVersion: versionFromQuestion(question),
+        checked: isChecked(node)
+      });
+    }
+    return targets;
+  }
+  function requiredConsentsSatisfied(doc) {
+    const targets = requiredConsentTargets(doc);
+    return targets.length > 0 && targets.every((target) => target.checked);
+  }
+  function recordSessionConsent(targets) {
+    for (const target of targets) {
+      if (!target.checked) {
+        continue;
+      }
+      sessionAuthorized.add(consentKey(target.employer, target.consentType, target.policyVersion));
+      sessionAuthorized.add(consentKey("", target.consentType, target.policyVersion));
+      sessionAuthorized.add(consentKey(target.employer, target.consentType, ""));
+      sessionAuthorized.add(consentKey("", target.consentType, ""));
+    }
+  }
+  function sessionConsentAuthorized(consentType, employer = "", policyVersion = "") {
+    return sessionAuthorized.has(consentKey(employer, consentType, policyVersion)) || sessionAuthorized.has(consentKey("", consentType, policyVersion)) || sessionAuthorized.has(consentKey(employer, consentType, "")) || sessionAuthorized.has(consentKey("", consentType, ""));
+  }
+  async function persistAuthorizedConsents(targets) {
+    for (const target of targets) {
+      if (!target.checked || !target.employer || !target.policyVersion || target.consentType === "other") {
+        continue;
+      }
+      await backendJson("/v1/profile/consents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employer: target.employer,
+          consent_type: target.consentType,
+          policy_version: target.policyVersion,
+          authorized: true,
+          confirmed_read: true
+        })
+      }).catch(() => void 0);
+    }
+  }
+
+  // src/automation/reviewAudit.ts
+  function textOf6(el) {
+    return (el?.textContent || "").replace(/\s+/g, " ").trim();
+  }
+  function norm2(value) {
+    return value.replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  function visible8(el) {
+    let current = el;
+    while (current) {
+      const html = current;
+      if (html.hidden || current.getAttribute("aria-hidden") === "true") {
+        return false;
+      }
+      const style = typeof window !== "undefined" ? window.getComputedStyle(html) : null;
+      if (style && (style.display === "none" || style.visibility === "hidden")) {
+        return false;
+      }
+      current = current.parentElement;
+    }
+    return true;
+  }
+  function currentSection(doc) {
+    return detectActiveStage(doc).label;
+  }
+  function fullReviewAudit(doc) {
+    return Boolean(doc.querySelector('[data-review-audit="full"]')) || isFinalReviewPage(doc) && scanReviewPairs(doc).length > 0;
+  }
+  function scanReviewPairs(doc) {
+    const pairs = [];
+    const seen = /* @__PURE__ */ new Set();
+    const add = (label, value, section) => {
+      const cleanLabel = label.replace(/\s+/g, " ").trim();
+      const cleanValue = value.replace(/\s+/g, " ").trim();
+      if (!cleanLabel || !cleanValue) {
+        return;
+      }
+      const key = `${cleanLabel.toLowerCase()}::${cleanValue.toLowerCase()}`;
+      if (seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+      pairs.push({ label: cleanLabel, value: cleanValue, section });
+    };
+    for (const row of Array.from(doc.querySelectorAll('[data-review-label], .review-row, [data-automation-id="formField"], dt')).filter(visible8)) {
+      const section = textOf6(row.closest('[data-review-section], section, [data-automation-id*="review"]')?.querySelector("h2, h3, legend")) || currentSection(doc);
+      if (row.tagName.toLowerCase() === "dt") {
+        add(textOf6(row), textOf6(row.nextElementSibling), section);
+        continue;
+      }
+      const label = row.getAttribute("data-review-label") || textOf6(row.querySelector('.review-label, [data-automation-id="formLabel"], label, dt'));
+      const value = row.getAttribute("data-review-value") || textOf6(row.querySelector('.review-value, [data-automation-id="text"], dd, .value')) || textOf6(row).replace(label, "").trim();
+      add(label, value, section);
+    }
+    for (const label of Array.from(doc.querySelectorAll('[data-automation-id="formLabel"], .review-label')).filter(visible8)) {
+      const valueNode = label.parentElement?.querySelector('.review-value, [data-automation-id="text"], dd') || label.nextElementSibling;
+      add(textOf6(label), textOf6(valueNode), currentSection(doc));
+    }
+    return pairs;
+  }
+  function findPair(pairs, patterns) {
+    return pairs.find((pair) => patterns.some((pattern) => pattern.test(pair.label)));
+  }
+  function includesValue(displayed, expected) {
+    const left = norm2(displayed);
+    const right = norm2(expected);
+    return Boolean(left && right && (left === right || left.includes(right) || right.includes(left)));
+  }
+  function monthYearTokens(value) {
+    const text = norm2(value);
+    const tokens = [text];
+    const iso = text.match(/(\d{4})-(\d{2})/);
+    if (iso) {
+      tokens.push(`${iso[2]}/${iso[1]}`, `${iso[1]}-${iso[2]}`);
+    }
+    const slash = text.match(/(\d{1,2})\/(\d{4})/);
+    if (slash?.[1] && slash[2]) {
+      tokens.push(`${slash[1].padStart(2, "0")}/${slash[2]}`);
+    }
+    return tokens;
+  }
+  function datesMatch(displayed, expected) {
+    const left = monthYearTokens(displayed);
+    const right = monthYearTokens(expected);
+    return left.some((item) => right.includes(item) || displayed.toLowerCase().includes(item));
+  }
+  function sourceLooksCorrect(displayed, expected) {
+    const value = norm2(displayed);
+    if (/career fair|job fair/.test(value)) {
+      return false;
+    }
+    if (!expected) {
+      return /career page|careers site|careers website|company website/.test(value);
+    }
+    return includesValue(displayed, expected) || /career page|careers site|careers website|company careers site/.test(value);
+  }
+  async function auditReviewPage(doc) {
+    const pairs = scanReviewPairs(doc);
+    const mismatches = [];
+    let profile = {};
     try {
       profile = await backendJson("/v1/profile");
     } catch {
-      return;
+      return {
+        pairs,
+        mismatches: [
+          {
+            label: "Profile",
+            displayed: "",
+            expected: "",
+            section: "Review",
+            reason: "Verified profile could not be loaded for the review audit."
+          }
+        ],
+        consentAuthorized: false
+      };
     }
-    const employment = (profile.employment || []).filter((item) => (item.company || item.job_title || "").trim());
-    const education = (profile.education || []).filter((item) => (item.institution || item.degree || "").trim());
-    const addMissing = async (kind, needed) => {
-      let guard = 0;
-      while (sectionCount(doc, kind) < needed && guard < needed + 1) {
-        const add = findAddButton(doc, kind);
-        if (!add) {
-          return;
+    const expect = (label, patterns, expected, section, compare) => {
+      if (!expected) {
+        return;
+      }
+      const pair = findPair(pairs, patterns);
+      if (!pair) {
+        if (fullReviewAudit(doc)) {
+          mismatches.push({
+            label,
+            displayed: "",
+            expected,
+            section,
+            reason: `${label} was not displayed on the Review page.`
+          });
         }
-        add.click();
-        guard += 1;
-        await new Promise((resolve) => setTimeout(resolve, 200));
+        return;
+      }
+      const ok = compare ? compare(pair.value, expected) : includesValue(pair.value, expected);
+      if (!ok) {
+        mismatches.push({
+          label,
+          displayed: pair.value,
+          expected,
+          section,
+          reason: `${label} shows "${pair.value}" instead of the verified value.`
+        });
       }
     };
-    if (employment.length > 0) {
-      await addMissing("employment", employment.length);
+    expect("Legal given name", [/given name|first name|legal first/i], profile.personal?.first_name || "", "My Information");
+    expect("Legal family name", [/family name|last name|surname/i], profile.personal?.last_name || "", "My Information");
+    expect("Email", [/^email/i], profile.personal?.email || "", "My Information");
+    expect(
+      "Phone",
+      [/phone|mobile/i],
+      (profile.personal?.phone || "").replace(/\D/g, "").slice(-10),
+      "My Information",
+      (displayed, expected) => displayed.replace(/\D/g, "").includes(expected)
+    );
+    expect("Residential city", [/^city$|city of residence/i], profile.personal?.city || "", "My Information");
+    expect("Previous employment", [/previously (worked|employed)|former employee/i], profile.application?.previously_worked_for_employer || "", "My Information");
+    expect(
+      "Application source",
+      [/how did you hear|application source|source/i],
+      profile.application?.preferred_job_source || "Company Careers Site",
+      "My Information",
+      sourceLooksCorrect
+    );
+    const job = profile.employment?.[0];
+    if (job) {
+      expect("Employment location", [/location|internship location|job location/i], job.location || "", "My Experience");
+      expect("Employment start", [/^(from|start)/i], job.start_date || "", "My Experience", datesMatch);
+      expect("Employment end", [/^(to|end)/i], job.end_date || "", "My Experience", datesMatch);
+      expect(
+        "Currently employed there",
+        [/currently work|currently employed/i],
+        job.currently_working ? "yes" : "no",
+        "My Experience"
+      );
+      const description = job.preferred_description || job.responsibilities || job.resume_description || "";
+      expect("Preferred role description", [/role description|responsibilities|job description/i], description, "My Experience");
+      expect("Employer", [/company|employer/i], job.company || "", "My Experience");
     }
-    if (education.length > 0) {
-      await addMissing("education", education.length);
+    const education = profile.education?.[0];
+    if (education) {
+      expect("Education", [/school|university|institution/i], education.institution || "", "My Experience");
+      expect("Degree", [/^degree/i], education.degree || "", "My Experience", (displayed, expected) => {
+        const left = norm2(displayed);
+        const right = norm2(expected);
+        return left.includes(right) || /b\.?\s*tech|bachelor of technology/.test(left);
+      });
+      expect("CGPA", [/cgpa|gpa/i], education.cgpa || "", "My Experience");
+      expect("Graduation", [/graduation year|year of graduation|graduation date/i], education.graduation_year || education.end_date || "", "My Experience");
     }
+    expect("Portfolio", [/portfolio|website|url/i], profile.links?.portfolio_url || profile.links?.personal_website || "", "My Experience");
+    expect("LinkedIn", [/linkedin/i], profile.links?.linkedin_url || "", "My Experience");
+    const resumePair = findPair(pairs, [/resume|cv|curriculum/i]);
+    const body = textOf6(doc.body);
+    if (fullReviewAudit(doc) && !resumePair && !/\.(pdf|docx?)\b/i.test(body)) {
+      mismatches.push({
+        label: "Uploaded CV",
+        displayed: "",
+        expected: "uploaded resume",
+        section: "My Experience",
+        reason: "Uploaded CV was not visible on the Review page."
+      });
+    }
+    expect("Non-compete", [/non-compete|non-solicitation/i], profile.screening?.non_compete || "", "Application Questions");
+    const indiaAuth = profile.screening?.work_authorization_by_country?.India || profile.screening?.work_authorization_by_country?.india || "";
+    const indiaSponsor = profile.screening?.sponsorship_by_country?.India || profile.screening?.sponsorship_by_country?.india || "";
+    expect("Work authorization", [/eligible to work|authorized to work/i], indiaAuth, "Application Questions");
+    expect("Visa sponsorship", [/sponsorship/i], indiaSponsor, "Application Questions");
+    const relatives = Object.values(profile.screening?.relatives_by_employer || {})[0] || "";
+    expect("Relatives", [/relative|partner/i], relatives, "Application Questions");
+    const privacy = findPair(pairs, [/privacy/i]);
+    const terms = findPair(pairs, [/terms/i]);
+    if (fullReviewAudit(doc) && privacy && /^(no|false|unchecked)$/i.test(privacy.value.trim())) {
+      mismatches.push({
+        label: "Privacy consent",
+        displayed: privacy.value,
+        expected: "authorized consent",
+        section: "Voluntary Disclosures",
+        reason: "Required privacy consent is not authorized on the Review page."
+      });
+    }
+    if (fullReviewAudit(doc) && terms && /^(no|false|unchecked)$/i.test(terms.value.trim())) {
+      mismatches.push({
+        label: "Terms and conditions",
+        displayed: terms.value,
+        expected: "authorized consent",
+        section: "Voluntary Disclosures",
+        reason: "Required terms consent is not authorized on the Review page."
+      });
+    }
+    const consents = profile.policy_consents || [];
+    const privacyAuthorized = consents.some((item) => item.consent_type === "privacy" && item.authorized && item.confirmed_read) || sessionConsentAuthorized("privacy");
+    const termsAuthorized = consents.some((item) => item.consent_type === "terms" && item.authorized && item.confirmed_read) || sessionConsentAuthorized("terms");
+    const privacyNeeded = Boolean(privacy) || sessionConsentAuthorized("privacy");
+    const termsNeeded = Boolean(terms) || sessionConsentAuthorized("terms");
+    const consentRequired = privacyNeeded || termsNeeded || fullReviewAudit(doc);
+    const consentAuthorized = (!privacyNeeded || privacyAuthorized) && (!termsNeeded || termsAuthorized) && (privacyNeeded || termsNeeded || privacyAuthorized || termsAuthorized || !fullReviewAudit(doc));
+    if (consentRequired && !consentAuthorized) {
+      mismatches.push({
+        label: "Required consent",
+        displayed: "",
+        expected: "authorized consent",
+        section: "Voluntary Disclosures",
+        reason: "Required privacy or terms consent has not been explicitly authorized."
+      });
+    }
+    return { pairs, mismatches, consentAuthorized };
+  }
+  function reviewPageReady(doc) {
+    return isFinalReviewPage(doc);
+  }
+
+  // src/automation/completionGate.ts
+  function evaluateReadyToSubmit(input) {
+    if (!input.reviewActive) {
+      return { ok: false, reason: "The final Review page is not active." };
+    }
+    if (!input.submitVisible) {
+      return { ok: false, reason: "A visible Submit control is not present on the Review page." };
+    }
+    if (input.auditPairCount <= 0) {
+      return { ok: false, reason: "The Review audit did not collect any displayed application values." };
+    }
+    if (input.mismatchCount > 0) {
+      return { ok: false, reason: "The Review audit still has unresolved discrepancies." };
+    }
+    if (input.unresolvedRequired > 0) {
+      return { ok: false, reason: "Required fields are still unanswered or invalid." };
+    }
+    if (!input.consentAuthorized) {
+      return { ok: false, reason: "Required consent has not been explicitly authorized." };
+    }
+    if (!input.sessionId || input.verificationSessionId !== input.sessionId) {
+      return { ok: false, reason: "Review verification does not belong to the current application session." };
+    }
+    return { ok: true, reason: "" };
   }
 
   // src/automation/controller.ts
   var MAX_LOOPS = 12;
-  var MAX_PAGES = 10;
+  var MAX_PAGES = 16;
   var MAX_NAV_RETRIES = 2;
+  var MAX_CORRECTIONS = 3;
+  var READY_TO_SUBMIT_MESSAGE = "Application completed and verified.\nAutomatic submission is currently disabled.";
   var WATCH_DEBOUNCE_MS = 800;
   var status = { ...DEFAULT_AUTOMATION_STATUS };
   var paused = false;
@@ -2844,7 +4796,13 @@
   var sessionGeneration = 0;
   var navRetries = 0;
   var lastNavErrorSignature = "";
+  var lastClickedStage = "";
+  var correctionAttempts = 0;
   var watchTimer;
+  var awaitingManualConsent = false;
+  var verificationSessionId = "";
+  var lastObservedStage = "";
+  var lastDocumentId = "";
   var session = {
     sessionId: `sess_${Date.now()}`,
     cvId: "",
@@ -2853,6 +4811,80 @@
     pages: 0,
     lastSignature: ""
   };
+  function currentDocumentId() {
+    return `${location.origin}${location.pathname}`;
+  }
+  function resetVerification(reason) {
+    verificationSessionId = "";
+    session.lastSignature = "";
+    correctionAttempts = 0;
+    if (status.state === "READY_TO_SUBMIT") {
+      setStatus({
+        state: "IDLE",
+        currentAction: "Previous verification was cleared",
+        blockingReason: reason,
+        progress: 0
+      });
+    }
+  }
+  function beginManualSession() {
+    const previousState = status.state;
+    session = {
+      sessionId: `sess_${Date.now()}`,
+      cvId: session.cvId,
+      submitted: false,
+      loops: 0,
+      pages: 0,
+      lastSignature: ""
+    };
+    completed = false;
+    verificationSessionId = "";
+    lastObservedStage = "";
+    lastDocumentId = currentDocumentId();
+    correctionAttempts = 0;
+    navRetries = 0;
+    lastNavErrorSignature = "";
+    lastClickedStage = "";
+    resumeAdvanceClicked = false;
+    const stage = detectActiveStage(document);
+    setStatus({
+      paused: false,
+      lastError: "",
+      detectedFields: 0,
+      completedFields: 0,
+      workflowStage: stage.label || stage.kind,
+      blockingReason: "",
+      currentAction: "Starting automation...",
+      progress: 0
+    });
+    recordStartDiagnostic({
+      documentId: currentDocumentId(),
+      sessionId: session.sessionId,
+      previousState,
+      newState: status.state,
+      workflowStage: stage.label || stage.kind,
+      evidence: stage.evidence,
+      discoveredFields: 0,
+      resolvedFields: 0,
+      verifiedFields: 0,
+      navigationDecision: "inspect-live-page",
+      blockingReason: ""
+    });
+  }
+  function syncStageObservation() {
+    const stage = detectActiveStage(document);
+    const documentId = currentDocumentId();
+    const stageKey = `${stage.kind}:${stage.label}`;
+    if (lastDocumentId && lastDocumentId !== documentId) {
+      resetVerification("The application document changed.");
+    }
+    if (lastObservedStage && lastObservedStage !== stageKey) {
+      resetVerification("The active application stage changed.");
+    }
+    lastDocumentId = documentId;
+    lastObservedStage = stageKey;
+    setStatus({ workflowStage: stage.label || stage.kind });
+  }
   function setStatus(patch) {
     status = { ...status, ...patch };
     try {
@@ -2885,6 +4917,8 @@
     suppressAutoStart = true;
     pendingManualStart = false;
     resumeAdvanceClicked = false;
+    lastClickedStage = "";
+    correctionAttempts = 0;
     sessionGeneration += 1;
     setStatus({ state: "IDLE", currentAction: "Stopped", paused: false });
   }
@@ -2920,7 +4954,7 @@
   function isResumeHoldStage(stage) {
     return stage === "WAITING_FOR_RESUME_UPLOAD" || stage === "RESUME_UPLOAD_IN_PROGRESS" || stage === "WAITING_FOR_PORTAL_RESUME_PROCESSING";
   }
-  async function waitForApplicationForm(timeoutMs = 8e3) {
+  async function waitForApplicationForm(timeoutMs = FORM_READY_TIMEOUT_MS) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       const workflow = detectWorkflowStage(document, location.href);
@@ -2964,15 +4998,22 @@
     }
     return waitForApplicationForm();
   }
-  async function waitForFieldChange(previous, timeoutMs = 4e3) {
+  async function waitForStageChange(previousStage, previousSignature, timeoutMs = 8e3) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      const next = signature(scanDocument(document).filter((field) => field.field_type !== "file"));
-      if (next !== previous) {
-        return;
+      const stage2 = activeApplicationStage(document);
+      const nextSignature = signature(answerableFields());
+      if (previousStage) {
+        if (stage2 && stage2 !== previousStage) {
+          return true;
+        }
+      } else if (nextSignature && nextSignature !== previousSignature) {
+        return true;
       }
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
+    const stage = activeApplicationStage(document);
+    return Boolean(stage && previousStage && stage !== previousStage);
   }
   function signature(fields) {
     return fields.map((field) => `${field.field_id}:${field.current_value}:${field.validation_status}`).join("|");
@@ -3001,13 +5042,14 @@
         job_text: job.text,
         company_name: job.company,
         job_title: job.title,
+        location: job.location || "",
         cv_id: session.cvId
       })
     });
     return payload.decisions;
   }
   async function recordHistory(statusValue, confirmation = "", errors = "") {
-    const job = extractJobText(document);
+    const job = extractJobText(document, location.href);
     try {
       await backendJson("/v1/history", {
         method: "POST",
@@ -3034,16 +5076,24 @@
     if (options.manual) {
       stopped = false;
       paused = false;
-      completed = false;
       suppressAutoStart = false;
       pendingManualStart = true;
-      setStatus({ paused: false, lastError: "", currentAction: "Starting automation..." });
+      beginManualSession();
       await authorizeOrigin(location.origin);
+      if (requiredConsentsSatisfied(document)) {
+        const targets = requiredConsentTargets(document);
+        recordSessionConsent(targets);
+        await persistAuthorizedConsents(targets);
+        awaitingManualConsent = false;
+      }
     }
     await runAutomationLoop({ manual: Boolean(options.manual) });
   }
   async function runAutomationLoop(options = {}) {
-    if (running || completed) {
+    if (running) {
+      return;
+    }
+    if (completed && !options.manual) {
       return;
     }
     if (!options.manual && (stopped || paused || suppressAutoStart)) {
@@ -3093,41 +5143,71 @@
         return;
       }
       const workflow = detectWorkflowStage(document, location.href);
+      const startStage = detectActiveStage(document);
+      recordStartDiagnostic({
+        documentId: currentDocumentId(),
+        sessionId: session.sessionId,
+        previousState: status.state,
+        newState: status.state,
+        workflowStage: startStage.label || startStage.kind,
+        evidence: startStage.evidence,
+        discoveredFields: status.detectedFields,
+        resolvedFields: 0,
+        verifiedFields: status.completedFields,
+        navigationDecision: options.manual ? "manual-start-inspect" : "auto-start-inspect",
+        blockingReason: ""
+      });
+      setStatus({ workflowStage: startStage.label || startStage.kind });
       if (isResumeHoldStage(workflow.workflowStage)) {
+        resetVerification("CV upload stage detected.");
         setStatus({
           state: workflow.workflowStage,
-          currentAction: workflow.reason
+          currentAction: workflow.reason,
+          workflowStage: startStage.label || "Autofill with Resume"
         });
         running = false;
         return;
       }
       if (workflow.workflowStage === "RESUME_UPLOAD_SUCCEEDED") {
+        resetVerification("CV upload stage detected.");
         const advanced = await advanceAfterSuccessfulResumeUpload();
         if (!advanced) {
           running = false;
           return;
         }
       }
-      const form = detectApplicationForm(document, location.href);
+      let form = detectApplicationForm(document, location.href);
+      if (!form.detected && (looksLikePendingApplication(document, location.href) || hasLoadingIndicator(document))) {
+        setStatus({
+          state: "WAITING_FOR_FORM_READY",
+          currentAction: "Waiting for form",
+          blockingReason: "The application form is still loading."
+        });
+        const ready = await waitForFormReady(document, {
+          url: location.href,
+          cancelled: () => stopped || paused || generation !== sessionGeneration
+        });
+        if (ready === "cancelled") {
+          running = false;
+          return;
+        }
+        form = detectApplicationForm(document, location.href);
+      }
       if (!form.detected) {
         setStatus({
-          state: "IDLE",
-          currentAction: form.reason
+          state: looksLikePendingApplication(document, location.href) ? "WAITING_FOR_FORM_READY" : "IDLE",
+          currentAction: form.reason,
+          blockingReason: looksLikePendingApplication(document, location.href) ? "The application form is still loading." : ""
         });
         running = false;
         return;
       }
       setStatus({ state: "APPLICATION_FORM_READY", currentAction: "Application form is ready" });
-      const duplicate = await backendJson("/v1/history/duplicate-check", {
+      await backendJson("/v1/history/duplicate-check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ job_url: location.href, company_name: extractJobText(document).company, job_title: extractJobText(document).title })
+        body: JSON.stringify({ job_url: location.href, company_name: extractJobText(document, location.href).company, job_title: extractJobText(document, location.href).title })
       }).catch(() => ({ duplicate: null }));
-      if (duplicate.duplicate) {
-        setPausedStatus({ currentAction: "Possible duplicate application" });
-        running = false;
-        return;
-      }
       await recordHistory("IN_PROGRESS");
       for (let page = 0; page < MAX_PAGES && !stopped; page += 1) {
         session.pages = page;
@@ -3142,6 +5222,7 @@
         }
         const currentWorkflow = detectWorkflowStage(document, location.href);
         if (isResumeHoldStage(currentWorkflow.workflowStage)) {
+          resetVerification("CV upload stage detected.");
           setStatus({
             state: currentWorkflow.workflowStage,
             currentAction: currentWorkflow.reason
@@ -3156,16 +5237,20 @@
             return;
           }
         }
-        const job = extractJobText(document);
+        const job = extractJobText(document, location.href);
         const stage = detectApplicationForm(document, location.href);
+        syncStageObservation();
+        const activeStage = detectActiveStage(document);
         setStatus({
           state: "AUTOMATION_ACTIVE",
           company: job.company,
           jobTitle: job.title,
-          currentAction: `Analyzing ${stage.stage || "application form"}`
+          workflowStage: activeStage.label || activeStage.kind,
+          currentAction: `Analyzing ${activeStage.label || stage.stage || "application form"}`
         });
         await persist("ANALYZING_JOB");
         let completedFields = 0;
+        let resolvedCount = 0;
         for (let loop = 0; loop < MAX_LOOPS && !stopped; loop += 1) {
           session.loops = loop;
           await waitIfPaused();
@@ -3173,11 +5258,67 @@
             running = false;
             return;
           }
+          syncStageObservation();
+          if (reviewPageReady(document) || isReviewStage(document)) {
+            break;
+          }
           setStatus({ state: "SCANNING_FIELDS", currentAction: "Scanning application fields" });
-          await ensureMissingExperienceRecords(document);
-          const fields = answerableFields();
+          const experienceReady = await ensureMissingExperienceRecords(document);
+          if (!experienceReady.ok) {
+            setPausedStatus({
+              currentAction: experienceReady.reason,
+              lastError: experienceReady.reason,
+              blockingReason: experienceReady.reason
+            });
+            running = false;
+            return;
+          }
+          await ensurePortfolioWebsite(document);
+          let fields = answerableFields();
+          if (fields.length === 0 && !reviewPageReady(document) && !isReviewStage(document) && !isFormSettled(document)) {
+            setStatus({
+              state: "WAITING_FOR_FORM_READY",
+              currentAction: "Waiting for form",
+              blockingReason: "The application form is still loading."
+            });
+            const ready = await waitForFormReady(document, {
+              url: location.href,
+              cancelled: () => stopped || paused || generation !== sessionGeneration
+            });
+            if (ready === "cancelled") {
+              running = false;
+              return;
+            }
+            fields = answerableFields();
+          }
           setStatus({ detectedFields: fields.length, progress: Math.min(90, 10 + page * 10 + loop * 5) });
           await persist("SCANNING_FIELDS");
+          const liveStage = detectActiveStage(document);
+          if (fields.length === 0 && !liveStage.reviewActive && isFormSettled(document)) {
+            const reason = "No application fields were detected on an editable page after rescanning.";
+            setStatus({
+              state: "SCAN_FAILED",
+              currentAction: reason,
+              lastError: reason,
+              blockingReason: reason,
+              workflowStage: liveStage.label || liveStage.kind
+            });
+            recordStartDiagnostic({
+              documentId: currentDocumentId(),
+              sessionId: session.sessionId,
+              previousState: "SCANNING_FIELDS",
+              newState: "SCAN_FAILED",
+              workflowStage: liveStage.label || liveStage.kind,
+              evidence: liveStage.evidence,
+              discoveredFields: 0,
+              resolvedFields: 0,
+              verifiedFields: 0,
+              navigationDecision: "do-not-navigate",
+              blockingReason: reason
+            });
+            running = false;
+            return;
+          }
           const sig = signature(fields);
           if (sig && sig === session.lastSignature && loop > 0) {
             break;
@@ -3185,6 +5326,7 @@
           session.lastSignature = sig;
           setStatus({ state: "RESOLVING_ANSWERS", currentAction: "Resolving unanswered questions" });
           const decisions = await resolveFields(fields, job);
+          resolvedCount = decisions.filter((item) => Boolean(item.predicted_answer)).length;
           const unresolvedRequired = decisions.filter((item) => {
             const field = fields.find((candidate) => candidate.field_id === item.field_id);
             return item.requires_user_input && !(field && hasMeaningfulValue(field.current_value));
@@ -3235,10 +5377,14 @@
           const emptyRequired = rescanned.filter(
             (field) => (field.required || errorMentionsField(errors, field)) && (!hasMeaningfulValue(field.current_value) || !fieldIsSatisfied(document, field) || field.validation_status === "invalid")
           );
-          if (errors.length === 0 && unresolvedRequired.length === 0 && emptyRequired.length === 0) {
+          const portfolioReady = await portfolioWebsiteSatisfied(document);
+          if (errors.length === 0 && unresolvedRequired.length === 0 && emptyRequired.length === 0 && portfolioReady) {
             navRetries = 0;
             lastNavErrorSignature = "";
             break;
+          }
+          if (!portfolioReady) {
+            await ensurePortfolioWebsite(document);
           }
           if (errors.length > 0 && loop >= 2) {
             setPausedStatus({
@@ -3250,11 +5396,14 @@
             return;
           }
           if (unresolvedRequired.length > 0 && loop >= 1) {
+            const consentPause = requiredConsentTargets(document).some((target) => !target.checked);
+            awaitingManualConsent = consentPause;
             setPausedStatus({
-              currentAction: "Required question needs a verified answer",
-              lastError: unresolvedRequired.map((item) => item.field_id).join(", ")
+              currentAction: consentPause ? "Waiting for manual consent. Check the required terms to continue." : "Required question needs a verified answer",
+              lastError: unresolvedRequired.map((item) => item.field_id).join(", "),
+              blockingReason: consentPause ? "Employer terms have not been authorized. Check the required consent box to continue." : "A required question still needs a verified answer."
             });
-            await recordHistory("PAUSED", "", "Unresolved required questions");
+            await recordHistory("PAUSED", "", consentPause ? "Waiting for manual consent" : "Unresolved required questions");
             running = false;
             return;
           }
@@ -3268,14 +5417,162 @@
           running = false;
           return;
         }
+        if (reviewPageReady(document) || isReviewStage(document)) {
+          setStatus({ state: "REVIEWING", currentAction: "Reviewing application", workflowStage: "Review" });
+          const audit = await auditReviewPage(document);
+          verificationSessionId = session.sessionId;
+          if (audit.mismatches.length > 0) {
+            if (correctionAttempts >= MAX_CORRECTIONS) {
+              const reason = audit.mismatches.map((item) => `${item.section}: ${item.reason}`).join(" ");
+              setStatus({
+                state: "VALIDATION_FAILED",
+                currentAction: "Review audit found unresolved inconsistencies",
+                lastError: reason
+              });
+              setPausedStatus({
+                currentAction: "Review audit found unresolved inconsistencies",
+                lastError: reason
+              });
+              await recordHistory("PAUSED", "", reason);
+              running = false;
+              return;
+            }
+            correctionAttempts += 1;
+            const first = audit.mismatches[0];
+            setStatus({
+              state: "CORRECTING",
+              currentAction: `Correcting ${first?.label || "review mismatch"} in ${first?.section || "the originating section"}`,
+              lastError: first?.reason || ""
+            });
+            const sectionControl = findSectionControl(document, first?.section || "") || findSectionControl(document, `Edit ${first?.section || ""}`) || findBackControl(document);
+            if (!sectionControl) {
+              setStatus({
+                state: "VALIDATION_FAILED",
+                currentAction: "Unable to return to the originating application section",
+                lastError: first?.reason || "Review mismatch could not be corrected."
+              });
+              setPausedStatus({
+                currentAction: "Unable to return to the originating application section",
+                lastError: first?.reason || "Review mismatch could not be corrected."
+              });
+              running = false;
+              return;
+            }
+            const beforeStage = activeApplicationStage(document);
+            clickControl(sectionControl);
+            await waitForStageChange(beforeStage, signature(answerableFields()));
+            session.lastSignature = "";
+            continue;
+          }
+          const submit2 = findSubmitControl(document);
+          const ready = evaluateReadyToSubmit({
+            reviewActive: reviewPageReady(document),
+            submitVisible: Boolean(submit2),
+            auditPairCount: audit.pairs.length,
+            mismatchCount: audit.mismatches.length,
+            unresolvedRequired: 0,
+            consentAuthorized: audit.consentAuthorized,
+            sessionId: session.sessionId,
+            verificationSessionId
+          });
+          if (!prefs.automaticSubmission) {
+            if (!ready.ok) {
+              setPausedStatus({
+                currentAction: ready.reason,
+                lastError: ready.reason,
+                blockingReason: ready.reason,
+                workflowStage: detectActiveStage(document).label || detectActiveStage(document).kind
+              });
+              recordStartDiagnostic({
+                documentId: currentDocumentId(),
+                sessionId: session.sessionId,
+                previousState: "REVIEWING",
+                newState: "PAUSED",
+                workflowStage: "Review",
+                evidence: detectActiveStage(document).evidence,
+                discoveredFields: status.detectedFields,
+                resolvedFields: resolvedCount,
+                verifiedFields: completedFields,
+                navigationDecision: "hold-before-submit",
+                blockingReason: ready.reason
+              });
+              running = false;
+              return;
+            }
+            suppressAutoStart = true;
+            pendingManualStart = false;
+            setStatus({
+              state: "READY_TO_SUBMIT",
+              currentAction: READY_TO_SUBMIT_MESSAGE,
+              progress: 100,
+              blockingReason: "",
+              workflowStage: "Review"
+            });
+            recordStartDiagnostic({
+              documentId: currentDocumentId(),
+              sessionId: session.sessionId,
+              previousState: "REVIEWING",
+              newState: "READY_TO_SUBMIT",
+              workflowStage: "Review",
+              evidence: detectActiveStage(document).evidence,
+              discoveredFields: status.detectedFields,
+              resolvedFields: resolvedCount,
+              verifiedFields: completedFields,
+              navigationDecision: "ready-to-submit",
+              blockingReason: ""
+            });
+            running = false;
+            return;
+          }
+          if (!ready.ok && audit.pairs.length > 0) {
+            setPausedStatus({
+              currentAction: ready.reason,
+              lastError: ready.reason,
+              blockingReason: ready.reason
+            });
+            running = false;
+            return;
+          }
+          if (!submit2) {
+            setPausedStatus({ currentAction: "Review passed, but no submit control was found" });
+            running = false;
+            return;
+          }
+          if (session.submitted) {
+            setStatus({ state: "FAILED", currentAction: "Submission already attempted", lastError: "Duplicate submit prevented" });
+            await recordHistory("UNCONFIRMED", "", "Duplicate submit prevented");
+            running = false;
+            return;
+          }
+          setStatus({ state: "SUBMITTING", currentAction: "Submitting application" });
+          session.submitted = true;
+          clickControl(submit2);
+          await persist("SUBMITTING");
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          setStatus({ state: "CONFIRMING", currentAction: "Verifying confirmation" });
+          const after = detectConfirmation(document);
+          if (after.confirmed) {
+            completed = true;
+            setStatus({ state: "COMPLETED", currentAction: "Submission confirmed", progress: 100 });
+            await recordHistory("SUBMITTED", after.evidence);
+          } else {
+            setStatus({ state: "FAILED", currentAction: "Submission unconfirmed", lastError: "UNCONFIRMED" });
+            await recordHistory("UNCONFIRMED", "", "Confirmation not detected");
+          }
+          running = false;
+          return;
+        }
         const submit = findSubmitControl(document);
         const next = findNextControl(document);
         if (submit && !next) {
-          setStatus({ state: "REVIEWING", currentAction: "Reviewing application" });
           if (!prefs.automaticSubmission) {
-            suppressAutoStart = true;
-            pendingManualStart = false;
-            setStatus({ state: "READY_TO_SUBMIT", currentAction: "Ready to submit; automatic submission is off" });
+            const reason = reviewPageReady(document) ? "Review verification is incomplete for the current session." : "The final Review page is not active.";
+            setPausedStatus({
+              currentAction: reason,
+              lastError: reason,
+              blockingReason: reason,
+              workflowStage: detectActiveStage(document).label || detectActiveStage(document).kind
+            });
             running = false;
             return;
           }
@@ -3304,6 +5601,18 @@
           return;
         }
         if (next) {
+          const scannedBeforeNav = answerableFields();
+          if (scannedBeforeNav.length === 0) {
+            const reason = "Navigation was blocked because no application fields were detected.";
+            setStatus({
+              state: "SCAN_FAILED",
+              currentAction: reason,
+              lastError: reason,
+              blockingReason: reason
+            });
+            running = false;
+            return;
+          }
           const navStage = detectWorkflowStage(document, location.href);
           if (navStage.workflowStage !== "APPLICATION_FORM_READY" && navStage.workflowStage !== "RESUME_UPLOAD_SUCCEEDED") {
             setStatus({
@@ -3313,16 +5622,59 @@
             running = false;
             return;
           }
+          if (pageLooksLikeExperience(document)) {
+            const verifiedExperience = await verifyExperienceReconciliation(document);
+            if (!verifiedExperience.ok) {
+              setPausedStatus({
+                currentAction: verifiedExperience.reason,
+                lastError: verifiedExperience.reason,
+                blockingReason: verifiedExperience.reason
+              });
+              running = false;
+              return;
+            }
+          }
+          if (requiredConsentTargets(document).some((target) => !target.checked)) {
+            awaitingManualConsent = true;
+            setPausedStatus({
+              currentAction: "Waiting for manual consent. Check the required terms to continue.",
+              lastError: "Required consent is unchecked.",
+              blockingReason: "Employer terms have not been authorized. Check the required consent box to continue."
+            });
+            running = false;
+            return;
+          }
+          if (requiredConsentsSatisfied(document)) {
+            const targets = requiredConsentTargets(document);
+            recordSessionConsent(targets);
+            await persistAuthorizedConsents(targets);
+            awaitingManualConsent = false;
+          }
           const errors = blockingValidationErrors(document);
-          const pendingRequired = answerableFields().filter(
-            (field) => (field.required || errorMentionsField(errors, field)) && (!hasMeaningfulValue(field.current_value) || !fieldIsSatisfied(document, field) || field.validation_status === "invalid" || errorMentionsField(errors, field))
-          );
+          if (requiredResumeMissing(document)) {
+            setStatus({
+              state: "WAITING_FOR_RESUME_UPLOAD",
+              currentAction: "Waiting for CV",
+              blockingReason: "A required Resume/CV attachment is missing."
+            });
+            running = false;
+            return;
+          }
+          const pendingRequired = [
+            ...answerableFields().filter(
+              (field) => (field.required || errorMentionsField(errors, field)) && (!hasMeaningfulValue(field.current_value) || !fieldIsSatisfied(document, field) || field.validation_status === "invalid" || errorMentionsField(errors, field))
+            ),
+            ...scanDocument(document).filter(
+              (field) => field.field_type === "file" && requiredResumeMissing(document) && field.required && !/additional attachment|optional attachment|cover letter/i.test(field.question_text) && !fieldIsSatisfied(document, field)
+            )
+          ];
           const errorSignature = [...pendingRequired.map((field) => field.question_text), ...errors].sort().join("|");
-          if (pendingRequired.length > 0 || errors.length > 0) {
+          const portfolioReady = await portfolioWebsiteSatisfied(document);
+          if (pendingRequired.length > 0 || errors.length > 0 || !portfolioReady) {
             if (errorSignature && errorSignature === lastNavErrorSignature) {
               setPausedStatus({
                 currentAction: "Stopped navigation until required fields are valid",
-                lastError: [...pendingRequired.map((field) => field.question_text), ...errors].join(", ")
+                lastError: [...pendingRequired.map((field) => field.question_text), ...errors, ...portfolioReady ? [] : ["Portfolio website"]].join(", ")
               });
               running = false;
               return;
@@ -3332,7 +5684,7 @@
             if (navRetries > MAX_NAV_RETRIES) {
               setPausedStatus({
                 currentAction: "Stopped navigation until required fields are valid",
-                lastError: [...pendingRequired.map((field) => field.question_text), ...errors].join(", ")
+                lastError: [...pendingRequired.map((field) => field.question_text), ...errors, ...portfolioReady ? [] : ["Portfolio website"]].join(", ")
               });
               running = false;
               return;
@@ -3349,13 +5701,50 @@
             running = false;
             return;
           }
+          const stageBefore = activeApplicationStage(document);
+          if (lastClickedStage && lastClickedStage === stageBefore) {
+            setPausedStatus({
+              currentAction: "Next was already clicked and the application stage did not change",
+              lastError: stageBefore || "The current application page did not advance."
+            });
+            running = false;
+            return;
+          }
           setStatus({ state: "NAVIGATING", currentAction: "Navigating to next page" });
           const beforeNav = signature(answerableFields());
           clickControl(next);
+          lastClickedStage = stageBefore;
           await persist("NAVIGATING");
-          await waitForFieldChange(beforeNav);
+          const changed = await waitForStageChange(stageBefore, beforeNav);
           session.lastSignature = "";
+          if (!changed) {
+            setPausedStatus({
+              currentAction: "Next did not change the application stage",
+              lastError: stageBefore || "The current application page did not advance."
+            });
+            running = false;
+            return;
+          }
+          lastClickedStage = "";
           continue;
+        }
+        if (!isFormSettled(document) && (looksLikePendingApplication(document, location.href) || hasLoadingIndicator(document) || !isFormHydrated(document))) {
+          setStatus({
+            state: "WAITING_FOR_FORM_READY",
+            currentAction: "Waiting for form",
+            blockingReason: "Navigation controls are not ready yet."
+          });
+          const ready = await waitForFormReady(document, {
+            url: location.href,
+            cancelled: () => stopped || paused || generation !== sessionGeneration
+          });
+          if (ready === "cancelled") {
+            running = false;
+            return;
+          }
+          if (ready === "ready") {
+            continue;
+          }
         }
         setPausedStatus({ currentAction: "No next or submit control found" });
         running = false;
@@ -3374,8 +5763,33 @@
       running = false;
     }
   }
+  async function maybeResumeAfterManualConsent() {
+    if (!awaitingManualConsent || stopped || running) {
+      return;
+    }
+    if (!requiredConsentsSatisfied(document)) {
+      return;
+    }
+    const targets = requiredConsentTargets(document);
+    recordSessionConsent(targets);
+    await persistAuthorizedConsents(targets);
+    awaitingManualConsent = false;
+    paused = false;
+    pendingManualStart = true;
+    suppressAutoStart = false;
+    setStatus({
+      paused: false,
+      currentAction: "Manual consent accepted. Resuming application.",
+      blockingReason: ""
+    });
+    await startAutomation({ manual: true });
+  }
   async function maybeAutoStart() {
-    if (running || stopped || completed || paused || suppressAutoStart || isAutomationBusy()) {
+    if (paused) {
+      await maybeResumeAfterManualConsent();
+      return;
+    }
+    if (running || stopped || completed || suppressAutoStart || isAutomationBusy()) {
       return;
     }
     if (detectLoginWall(document)) {
@@ -3435,6 +5849,15 @@
     }
     const form = detectApplicationForm(document, location.href);
     if (!form.detected) {
+      if (looksLikePendingApplication(document, location.href) || hasLoadingIndicator(document)) {
+        setStatus({
+          state: "WAITING_FOR_FORM_READY",
+          currentAction: "Waiting for form",
+          blockingReason: "The application form is still loading."
+        });
+        await runAutomationLoop(pendingManualStart ? { manual: true } : {});
+        return;
+      }
       setStatus({ state: "IDLE", currentAction: form.reason });
       return;
     }
@@ -3459,6 +5882,15 @@
     schedule();
     window.addEventListener("popstate", schedule);
     window.addEventListener("hashchange", schedule);
+    document.addEventListener(
+      "change",
+      () => {
+        if (awaitingManualConsent) {
+          void maybeResumeAfterManualConsent();
+        }
+      },
+      true
+    );
     const root = document.documentElement ?? document.body;
     if (root) {
       const observer = new MutationObserver(() => {
@@ -3614,7 +6046,7 @@
           return false;
         }
         if (message.type === "START_AUTOMATION" || message.type === "RESUME_AUTOMATION") {
-          const alreadyRunning = getAutomationStatus().state !== "IDLE" && getAutomationStatus().state !== "PAUSED" && getAutomationStatus().state !== "COMPLETED" && getAutomationStatus().state !== "FAILED" && getAutomationStatus().state !== "WAITING_FOR_LOGIN" && getAutomationStatus().state !== "WAITING_FOR_RESUME_UPLOAD" && getAutomationStatus().state !== "WAITING_FOR_PORTAL_RESUME_PROCESSING" && getAutomationStatus().state !== "READY_TO_SUBMIT";
+          const alreadyRunning = getAutomationStatus().state !== "IDLE" && getAutomationStatus().state !== "PAUSED" && getAutomationStatus().state !== "COMPLETED" && getAutomationStatus().state !== "FAILED" && getAutomationStatus().state !== "WAITING_FOR_LOGIN" && getAutomationStatus().state !== "WAITING_FOR_RESUME_UPLOAD" && getAutomationStatus().state !== "WAITING_FOR_PORTAL_RESUME_PROCESSING" && getAutomationStatus().state !== "WAITING_FOR_FORM_READY" && getAutomationStatus().state !== "READY_TO_SUBMIT" && getAutomationStatus().state !== "SCAN_FAILED" && getAutomationStatus().state !== "VALIDATION_FAILED" && getAutomationStatus().state !== "CORRECTING";
           if (message.type === "RESUME_AUTOMATION") {
             resumeAutomation();
           } else {

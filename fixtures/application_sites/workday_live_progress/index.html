@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Proofpoint Live Progress</title>
+    <style>
+      body { font-family: sans-serif; max-width: 760px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input, select { width: 100%; padding: 8px; margin-top: 4px; }
+      [hidden] { display: none !important; }
+      [role="option"], [data-automation-id="promptOption"] { padding: 6px; cursor: pointer; }
+      .menu { border: 1px solid #ccc; padding: 8px; margin-top: 4px; }
+      nav span { margin-right: 12px; }
+      .page { display: none; }
+      .page.active { display: block; }
+    </style>
+  </head>
+  <body>
+    <h2 hidden>Review</h2>
+    <section class="page" data-step="review" hidden>
+      <h2>Review</h2>
+      <p>Hidden review content must not become the active stage.</p>
+      <button type="button" id="submit">Submit Application</button>
+    </section>
+
+    <p data-company>Proofpoint</p>
+    <h1 data-job-title>AI Research Intern</h1>
+    <article data-job-description>Proofpoint Workday fixture with every progress label visible at once.</article>
+    <nav aria-label="Application progress" data-automation-id="progressBar">
+      <span>Autofill with Resume</span>
+      <span data-automation-id="progressBarActiveStep" aria-current="step">My Information</span>
+      <span>My Experience</span>
+      <span>Application Questions</span>
+      <span>Voluntary Disclosures</span>
+      <span>Review</span>
+    </nav>
+
+    <section class="page active" data-step="info" data-automation-id="contactInformationPage">
+      <h3 data-automation-id="pageHeaderTitleText">My Information</h3>
+      <div data-automation-id="formField-legalName--firstName">
+        <label data-automation-id="formLabel" for="legalNameSection_firstName">First Name*</label>
+        <input id="legalNameSection_firstName" value="Ada" />
+      </div>
+      <div data-automation-id="formField-legalName--lastName">
+        <label data-automation-id="formLabel" for="legalNameSection_lastName">Family Name*</label>
+        <input id="legalNameSection_lastName" value="PSK" />
+      </div>
+      <div data-automation-id="formField-emailAddress--emailAddress">
+        <label data-automation-id="formLabel" for="emailAddress--emailAddress">Email*</label>
+        <input id="emailAddress--emailAddress" type="text" value="not-an-email" />
+      </div>
+      <div data-automation-id="formField-source">
+        <label data-automation-id="formLabel">How Did You Hear About Us?*</label>
+        <div data-automation-id="multiselectInputContainer">
+          <input id="source--source" data-uxi-widget-type="selectinput" data-automation-id="source" placeholder="Search" />
+        </div>
+        <div id="source-selected">0 items selected</div>
+        <div id="source-menu" class="menu" role="listbox" hidden>
+          <div role="option" data-category="website"><div data-automation-id="promptOption">Company Website</div></div>
+          <div role="option"><div data-automation-id="promptOption">Career Fair</div></div>
+        </div>
+        <div id="source-nested" class="menu" role="listbox" hidden>
+          <div role="option"><div data-automation-id="promptOption">Careers Website</div></div>
+        </div>
+      </div>
+      <div data-automation-id="formField-previousWorker">
+        <label data-automation-id="formLabel">Have you previously been employed by Proofpoint?*</label>
+        <div role="radiogroup">
+          <label><input type="radio" name="previousWorker" value="true" /> Yes</label>
+          <label><input type="radio" name="previousWorker" value="false" /> No</label>
+        </div>
+      </div>
+      <div data-automation-id="formField-phone-device-type">
+        <label data-automation-id="formLabel">Phone Device Type*</label>
+        <button type="button" data-automation-id="phone-device-type">Select One</button>
+        <div id="device-menu" class="menu" role="listbox" hidden>
+          <div role="option"><div data-automation-id="promptOption">Mobile</div></div>
+          <div role="option"><div data-automation-id="promptOption">Landline</div></div>
+        </div>
+      </div>
+      <div data-automation-id="formField-country">
+        <label data-automation-id="formLabel" for="country">Country*</label>
+        <select id="country" required>
+          <option>Select One</option>
+          <option>India</option>
+          <option>United States of America</option>
+        </select>
+      </div>
+      <button type="button" id="back-info" hidden>Back</button>
+      <button type="button" id="next" data-automation-id="pageFooterNextButton">Save and Continue</button>
+      <p id="nav-clicks">0</p>
+      <p id="page-state">info</p>
+      <p id="submit-clicked">0</p>
+    </section>
+
+    <script>
+      const source = document.getElementById('source--source');
+      const sourceMenu = document.getElementById('source-menu');
+      const sourceNested = document.getElementById('source-nested');
+      const sourceSelected = document.getElementById('source-selected');
+      const device = document.querySelector('[data-automation-id="phone-device-type"]');
+      const deviceMenu = document.getElementById('device-menu');
+      let clicks = 0;
+
+      source.addEventListener('click', () => {
+        sourceMenu.hidden = false;
+        sourceNested.hidden = true;
+      });
+      sourceMenu.addEventListener('click', (event) => {
+        const option = event.target.closest('[role="option"]');
+        if (!option) return;
+        if (option.dataset.category === 'website') {
+          sourceNested.hidden = false;
+        }
+      });
+      sourceNested.addEventListener('click', (event) => {
+        const option = event.target.closest('[role="option"]');
+        if (!option) return;
+        source.dataset.selected = option.textContent.trim();
+        sourceSelected.innerHTML = '<span data-automation-id="selectedItem">' + source.dataset.selected + '</span>';
+        sourceMenu.hidden = true;
+        sourceNested.hidden = true;
+      });
+      device.addEventListener('click', () => {
+        deviceMenu.hidden = false;
+      });
+      deviceMenu.addEventListener('click', (event) => {
+        const option = event.target.closest('[role="option"]');
+        if (!option) return;
+        device.textContent = option.textContent.trim();
+        deviceMenu.hidden = true;
+      });
+      document.getElementById('submit').onclick = () => {
+        document.getElementById('submit-clicked').textContent = String(Number(document.getElementById('submit-clicked').textContent) + 1);
+      };
+      document.getElementById('next').onclick = () => {
+        clicks += 1;
+        document.getElementById('nav-clicks').textContent = String(clicks);
+        const email = document.getElementById('emailAddress--emailAddress').value;
+        const lastName = document.getElementById('legalNameSection_lastName').value;
+        const country = document.getElementById('country').value;
+        if (
+          source.dataset.selected &&
+          document.querySelector('input[name="previousWorker"][value="false"]').checked &&
+          /@/.test(email) &&
+          device.textContent.trim() === 'Mobile' &&
+          lastName.trim() === 'Lovelace' &&
+          country === 'India'
+        ) {
+          document.getElementById('page-state').textContent = 'continued';
+        }
+      };
+      window.showReview = function showReview() {
+        document.querySelector('[data-step="info"]').classList.remove('active');
+        document.querySelector('[data-step="review"]').hidden = false;
+        document.querySelector('[data-step="review"]').classList.add('active');
+        document.querySelector('[data-automation-id="progressBarActiveStep"]').textContent = 'Review';
+        document.getElementById('page-state').textContent = 'review';
+        document.getElementById('back-info').hidden = false;
+      };
+      window.showInfo = function showInfo() {
+        document.querySelector('[data-step="review"]').classList.remove('active');
+        document.querySelector('[data-step="review"]').hidden = true;
+        document.querySelector('[data-step="info"]').classList.add('active');
+        document.querySelector('[data-automation-id="progressBarActiveStep"]').textContent = 'My Information';
+        document.getElementById('page-state').textContent = 'info';
+      };
+    </script>
+  </body>
+</html>

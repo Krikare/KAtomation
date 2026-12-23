@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workday — Idempotent Experience</title>
+    <style>
+      body { font-family: sans-serif; max-width: 860px; margin: 24px auto; }
+      label { display: block; margin-top: 12px; font-weight: 600; }
+      input, textarea, select { width: 100%; padding: 8px; margin-top: 4px; }
+      .panel { border: 1px solid #ccc; padding: 12px; margin-top: 12px; }
+    </style>
+  </head>
+  <body>
+    <p data-company>Proofpoint</p>
+    <h1 data-job-title>AI Research Intern</h1>
+    <section data-automation-id="myExperiencePage">
+      <h2>My Experience</h2>
+      <div>
+        <h3>Work Experience</h3>
+        <div id="jobs"></div>
+        <button type="button" id="add-job">Add</button>
+      </div>
+      <div>
+        <h3>Education</h3>
+        <div id="schools"></div>
+        <button type="button" id="add-school">Add</button>
+      </div>
+      <div>
+        <h3>Websites</h3>
+        <div id="websites"></div>
+        <button type="button" id="add-website">Add</button>
+      </div>
+      <div>
+        <h3>Social Network URLs</h3>
+        <label for="linkedin">LinkedIn</label>
+        <input id="linkedin" />
+      </div>
+      <div>
+        <h3>Resume/CV</h3>
+        <p class="uploaded-file">ada_lovelace.pdf</p>
+      </div>
+      <button type="button" id="next" data-automation-id="pageFooterNextButton">Save and Continue</button>
+    </section>
+    <p id="page-state">experience</p>
+    <p id="job-adds">0</p>
+    <p id="school-adds">0</p>
+    <p id="website-adds">0</p>
+    <p id="job-deletes">0</p>
+    <p id="school-deletes">0</p>
+    <p id="rerenders">0</p>
+    <p id="submit-clicked">0</p>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const delayMs = Number(params.get('delay') || '0');
+      const prefill = params.get('prefill') === '1';
+      const extras = params.get('extras') === '1';
+      const userExtra = params.get('userExtra') === '1';
+      function jobPanel(index, values) {
+        const wrap = document.createElement('div');
+        wrap.className = 'panel';
+        wrap.innerHTML = `
+          <h4>Work Experience ${index}</h4>
+          <button type="button" class="delete-job">Delete</button>
+          <label>Job Title</label><input class="title" data-automation-id="jobTitle" value="${values?.title || ''}" />
+          <label>Company</label><input class="company" data-automation-id="company" value="${values?.company || ''}" />
+          <label>Location</label><input class="location" value="${values?.location || ''}" />
+          <label>Role Description</label><textarea class="description">${values?.description || ''}</textarea>`;
+        wrap.querySelector('.delete-job').onclick = () => {
+          wrap.remove();
+          document.getElementById('job-deletes').textContent = String(Number(document.getElementById('job-deletes').textContent) + 1);
+        };
+        return wrap;
+      }
+      function schoolPanel(index, values) {
+        const wrap = document.createElement('div');
+        wrap.className = 'panel';
+        wrap.innerHTML = `
+          <h4>Education ${index}</h4>
+          <button type="button" class="delete-school">Delete</button>
+          <label>School or University</label><input class="school" value="${values?.school || ''}" />
+          <label>Degree</label>
+          <select class="degree">
+            <option></option>
+            <option>Bachelor of Science (BS)</option>
+            <option>B.Tech</option>
+            <option>Bachelor of Technology</option>
+          </select>`;
+        if (values?.degree) wrap.querySelector('.degree').value = values.degree;
+        wrap.querySelector('.delete-school').onclick = () => {
+          wrap.remove();
+          document.getElementById('school-deletes').textContent = String(Number(document.getElementById('school-deletes').textContent) + 1);
+        };
+        return wrap;
+      }
+      function addJob(values) {
+        const jobs = document.getElementById('jobs');
+        jobs.appendChild(jobPanel(jobs.children.length + 1, values));
+        document.getElementById('add-job').textContent = 'Add Another';
+      }
+      function addSchool(values) {
+        const schools = document.getElementById('schools');
+        schools.appendChild(schoolPanel(schools.children.length + 1, values));
+        document.getElementById('add-school').textContent = 'Add Another';
+      }
+      document.getElementById('add-job').onclick = () => {
+        document.getElementById('job-adds').textContent = String(Number(document.getElementById('job-adds').textContent) + 1);
+        window.setTimeout(() => addJob(), delayMs);
+      };
+      document.getElementById('add-school').onclick = () => {
+        document.getElementById('school-adds').textContent = String(Number(document.getElementById('school-adds').textContent) + 1);
+        window.setTimeout(() => addSchool(), delayMs);
+      };
+      document.getElementById('add-website').onclick = () => {
+        document.getElementById('website-adds').textContent = String(Number(document.getElementById('website-adds').textContent) + 1);
+        window.setTimeout(() => {
+          if (document.querySelector('.website-url') && document.querySelectorAll('.website-url').length >= 1 && !params.get('multiWebsite')) {
+            const wrap = document.createElement('div');
+            wrap.innerHTML = '<h4>Website ' + (document.querySelectorAll('.website-url').length + 1) + '</h4><label>URL</label><input class="website-url" type="url" />';
+            document.getElementById('websites').appendChild(wrap);
+            return;
+          }
+          const wrap = document.createElement('div');
+          wrap.innerHTML = '<h4>Website 1</h4><label>URL</label><input class="website-url" type="url" />';
+          document.getElementById('websites').appendChild(wrap);
+        }, delayMs);
+      };
+      if (prefill) {
+        addJob({ title: 'Software Intern', company: 'Northwind Labs', location: 'Kurnool', description: 'Parser text' });
+        addSchool({ school: 'Wrong School', degree: 'Bachelor of Science (BS)' });
+      }
+      if (extras) {
+        if (!prefill) {
+          addJob({ title: 'Software Intern', company: 'Northwind Labs' });
+          addSchool({ school: 'RGUKT Basar', degree: 'B.Tech' });
+        }
+        addJob();
+        addJob();
+        addSchool();
+        addSchool();
+      }
+      if (userExtra) {
+        if (!prefill) {
+          addJob({ title: 'Software Intern', company: 'Northwind Labs' });
+          addSchool({ school: 'RGUKT Basar', degree: 'B.Tech' });
+        }
+        addJob({ title: 'Barista', company: 'Campus Cafe' });
+      }
+      let rerendered = false;
+      document.body.addEventListener('change', () => {
+        if (rerendered) return;
+        const company = document.querySelector('.company')?.value || '';
+        if (!company) return;
+        rerendered = true;
+        const jobs = [...document.getElementById('jobs').children].map((node) => ({
+          title: node.querySelector('.title')?.value || '',
+          company: node.querySelector('.company')?.value || '',
+          location: node.querySelector('.location')?.value || '',
+          description: node.querySelector('.description')?.value || '',
+        }));
+        document.getElementById('jobs').replaceChildren();
+        jobs.forEach((values) => addJob(values));
+        document.getElementById('rerenders').textContent = '1';
+      });
+      document.getElementById('next').onclick = () => {
+        document.getElementById('page-state').textContent = 'continued';
+      };
+    </script>
+  </body>
+</html>

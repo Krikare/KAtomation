@@ -180,6 +180,33 @@ def test_save_correction_updates_preferred_description_without_training_personal
     assert client.get("/v1/profile").json()["personal"]["last_name"] == "Peddala"
 
 
+def test_authorize_consent_does_not_replace_profile(client: TestClient) -> None:
+    payload = {
+        "personal": {"first_name": "Ada", "last_name": "Lovelace", "email": "ada@example.com"},
+        "employment": [{"company": "Northwind Labs", "job_title": "Software Intern"}],
+        "education": [{"institution": "RGUKT Basar", "degree": "B.Tech"}],
+        "automation": {"automatic_application": True, "automatic_submission": False},
+    }
+    client.put("/v1/profile", json=payload)
+    saved = client.post(
+        "/v1/profile/consents",
+        json={
+            "employer": "Proofpoint",
+            "consent_type": "terms",
+            "policy_version": "2026-01",
+            "authorized": True,
+            "confirmed_read": True,
+        },
+    )
+    assert saved.status_code == 200
+    profile = client.get("/v1/profile").json()
+    assert profile["personal"]["first_name"] == "Ada"
+    assert len(profile["employment"]) == 1
+    assert profile["employment"][0]["company"] == "Northwind Labs"
+    assert any(item["consent_type"] == "terms" and item["policy_version"] == "2026-01" for item in profile["policy_consents"])
+    assert profile["automation"]["automatic_submission"] is False
+
+
 def test_duplicate_detection(client: TestClient) -> None:
     body = {
         "company_name": "Acme",

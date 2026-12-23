@@ -12,7 +12,9 @@
     currentAction: "Idle",
     progress: 0,
     paused: false,
-    lastError: ""
+    lastError: "",
+    workflowStage: "",
+    blockingReason: ""
   };
 
   // src/shared/backend.ts
@@ -228,12 +230,62 @@
     el.textContent = connection.tabId !== void 0 ? `Disconnected (tab ${connection.tabId})` : "Disconnected";
     el.title = connection.error || connection.url || "Content script is not connected.";
   }
+  function executionLabel(status) {
+    switch (status.state) {
+      case "WAITING_FOR_FORM_READY":
+        return "Waiting for form";
+      case "WAITING_FOR_RESUME_UPLOAD":
+      case "WAITING_FOR_CV":
+      case "WAITING_FOR_PORTAL_RESUME_PROCESSING":
+      case "RESUME_UPLOAD_IN_PROGRESS":
+        return "Waiting for CV";
+      case "SCANNING_FIELDS":
+        return "Scanning";
+      case "FILLING_FIELDS":
+      case "RESOLVING_ANSWERS":
+        return "Filling";
+      case "VALIDATING_FIELDS":
+      case "RESOLVING_ERRORS":
+        return "Validating";
+      case "NAVIGATING":
+        return "Navigating";
+      case "PAUSED":
+        return "Paused";
+      case "FAILED":
+      case "SCAN_FAILED":
+      case "VALIDATION_FAILED":
+        return "Failed";
+      case "REVIEWING":
+      case "CORRECTING":
+        return "Reviewing";
+      case "READY_TO_SUBMIT":
+        return "Ready to submit";
+      default:
+        return status.currentAction || status.state;
+    }
+  }
   function renderAutomation(status) {
     setText("employer", status.company || "\u2014");
     setText("job-title", status.jobTitle || "\u2014");
     setText("field-counts", `${status.completedFields} / ${status.detectedFields}`);
-    setText("current-action", status.currentAction || status.state);
+    setText("workflow-stage", status.workflowStage || "\u2014");
+    setText("current-action", executionLabel(status));
     setText("state-label", status.lastError || `State: ${status.state}`);
+    const messaging = document.getElementById("messaging-status");
+    const staleAck = /accepted|acknowledged/i.test(messaging?.textContent || "");
+    if (["PAUSED", "FAILED", "SCAN_FAILED", "VALIDATION_FAILED"].includes(status.state)) {
+      setMessagingStatus(status.blockingReason || status.lastError || status.currentAction || status.state, "error");
+    } else if (status.state === "WAITING_FOR_FORM_READY" || status.state === "WAITING_FOR_RESUME_UPLOAD") {
+      setMessagingStatus(status.currentAction || executionLabel(status), "info");
+    } else if (staleAck) {
+      setMessagingStatus(executionLabel(status), "info");
+    }
+    const blocking = document.getElementById("blocking-reason");
+    if (blocking) {
+      const reason = status.blockingReason || "";
+      blocking.textContent = reason ? `Blocked: ${reason}` : "";
+      blocking.hidden = !reason;
+    }
     const apiFailed = /application api|failed to fetch|proxy/i.test(`${status.currentAction} ${status.lastError}`);
     if (apiFailed) {
       setText("application-api-status", "Failed");
@@ -356,12 +408,18 @@
       if ("automation" in response) {
         renderAutomation(response.automation);
       }
-      if ("ack" in response && response.ack) {
-        setMessagingStatus(response.ack.message, "success");
-      } else {
-        setMessagingStatus(`${type} acknowledged.`, "success");
-      }
       await refreshAutomation();
+      const latest = await chrome.runtime.sendMessage({
+        type: "GET_AUTOMATION_STATUS"
+      });
+      const automation = latest && "automation" in latest ? latest.automation : void 0;
+      if (automation && ["PAUSED", "FAILED", "SCAN_FAILED", "VALIDATION_FAILED"].includes(automation.state)) {
+        setMessagingStatus(automation.blockingReason || automation.lastError || automation.currentAction, "error");
+      } else if ("ack" in response && response.ack) {
+        setMessagingStatus(response.ack.message, "info");
+      } else {
+        setMessagingStatus(`${type} acknowledged.`, "info");
+      }
       return true;
     } catch (error) {
       const detail = error instanceof Error ? error.message : `Failed to send ${type}.`;
@@ -377,7 +435,7 @@
         if (!started) {
           return;
         }
-        for (let attempt = 0; attempt < 8; attempt += 1) {
+        for (let attempt = 0; attempt < 40; attempt += 1) {
           await new Promise((resolve) => setTimeout(resolve, 350));
           await refreshAutomation();
         }
@@ -394,7 +452,8 @@
     });
     chrome.runtime.onMessage.addListener((message) => {
       if (message.type === "AUTOMATION_STATUS" && message.status) {
-        renderAutomation(message.status);
+        const next = message.status;
+        renderAutomation(next);
       }
     });
     const prefs = await getAutomationPrefs();
@@ -458,7 +517,7 @@
               question: correction.question,
               answer: correction.value,
               persist: "preference",
-              category: /role description|responsibilities/i.test(correction.question) ? "employment_responsibilities" : /family name|last name/i.test(correction.question) ? "last_name" : /first name|given name/i.test(correction.question) ? "first_name" : /email/i.test(correction.question) ? "email" : "",
+              category: /role description|responsibilities/i.test(correction.question) ? "employment_responsibilities" : /family name|last name/i.test(correction.question) ? "last_name" : /first name|given name/i.test(correction.question) ? "first_name" : /email/i.test(correction.question) ? "email" : /non[-\s]?compete|non[-\s]?solicitation/i.test(correction.question) ? "non_compete_agreement" : /relative|partner|spouse/i.test(correction.question) ? "relatives_at_company" : /sponsor/i.test(correction.question) ? "visa_sponsorship" : /authori[sz]ed to work|eligib/i.test(correction.question) ? "work_authorization" : "",
               company: correction.sectionContext
             })
           }).then(() => {

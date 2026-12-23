@@ -17,6 +17,41 @@ export function redactPersonalInformation(value: string): string {
     .replace(PHONE_RE, '[redacted-phone]');
 }
 
+export interface StartDiagnostic {
+  documentId: string;
+  sessionId: string;
+  previousState: string;
+  newState: string;
+  workflowStage: string;
+  evidence: string[];
+  discoveredFields: number;
+  resolvedFields: number;
+  verifiedFields: number;
+  navigationDecision: string;
+  blockingReason: string;
+}
+
+export function recordStartDiagnostic(entry: StartDiagnostic): void {
+  const redacted: StartDiagnostic = {
+    documentId: entry.documentId,
+    sessionId: entry.sessionId,
+    previousState: entry.previousState,
+    newState: entry.newState,
+    workflowStage: entry.workflowStage,
+    evidence: entry.evidence.map((item) => redactPersonalInformation(item)),
+    discoveredFields: entry.discoveredFields,
+    resolvedFields: entry.resolvedFields,
+    verifiedFields: entry.verifiedFields,
+    navigationDecision: entry.navigationDecision,
+    blockingReason: redactPersonalInformation(entry.blockingReason),
+  };
+  try {
+    console.info('[katomation-start]', JSON.stringify(redacted));
+  } catch {
+    // Diagnostics must never interrupt filling.
+  }
+}
+
 export function recordFieldDiagnostic(entry: FieldDiagnostic): void {
   const redacted: FieldDiagnostic = {
     detectedQuestion: redactPersonalInformation(entry.detectedQuestion),
